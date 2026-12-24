@@ -5,8 +5,8 @@
 A desktop app to run several coding agents at once, each on its own branch, with the models you
 choose. It runs on your machine and needs no account.
 
-> **Status:** early development, with no release yet. It is developed on Windows. The code covers
-> macOS and Linux too, but the app has not been tried there.
+> **Status:** early development. It is developed on Windows. There are installers for macOS and Linux
+> too, but there the only thing checked is that the app starts.
 
 ## What it does
 
@@ -28,6 +28,24 @@ choose. It runs on your machine and needs no account.
   a folder: any with a `SKILL.md`, the format of Claude, Codex and others.
 
 The interface is in English and Spanish.
+
+## Install it
+
+| System | Download |
+| --- | --- |
+| Windows | [Installer](https://github.com/manelgdume/cyrano-desktop/releases/latest/download/Cyrano-setup-x64.exe) |
+| macOS, Apple silicon and Intel | [Disk image](https://github.com/manelgdume/cyrano-desktop/releases/latest/download/Cyrano-macos.dmg) |
+| Debian 12, Ubuntu 22.04 and later | [`.deb` package](https://github.com/manelgdume/cyrano-desktop/releases/latest/download/Cyrano-linux-x64.deb) |
+| Other Linux | [AppImage](https://github.com/manelgdume/cyrano-desktop/releases/latest/download/Cyrano-linux-x64.AppImage) |
+
+They are not signed by a known developer, so your system may stop them the first time:
+
+- **Windows** says that it protected your PC. Choose **More info** and then **Run anyway**.
+- **macOS** does not open the app. Go to **System Settings › Privacy & Security** and choose **Open
+  Anyway**.
+- **Linux** needs permission to run the AppImage: `chmod +x Cyrano-linux-x64.AppImage`.
+
+Their SHA-256 are in the [release](https://github.com/manelgdume/cyrano-desktop/releases/latest), in `SHA256SUMS`, if you want to check them first.
 
 ## Run it from the source
 
