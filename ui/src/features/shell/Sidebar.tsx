@@ -23,6 +23,7 @@ import { useNewAgent } from "@/features/sessions/useNewAgent";
 import { ProjectSidebar } from "./ProjectSidebar";
 import { t } from "@/app/i18n";
 
+const DOCS_URL = "https://cyrano.dev/docs";
 const REPO_URL = "https://github.com/manelgdume/cyrano-desktop";
 
 /** The one left column: new session, inbox and plugins on top, projects below, and the user
@@ -178,7 +179,7 @@ function UserMenu() {
         <DropdownMenuItem
           icon={<BookOpen size={ICON.sm} />}
           shortcut={<ExternalLink size={ICON.xs} />}
-          onSelect={pick(() => void openUrl(`${REPO_URL}#readme`))}
+          onSelect={pick(() => void openUrl(DOCS_URL))}
         >
           {t("Documentation")}
         </DropdownMenuItem>
