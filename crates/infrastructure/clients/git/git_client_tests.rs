@@ -55,8 +55,9 @@ async fn without_an_origin_the_first_remote_is_the_default() {
 #[tokio::test]
 async fn a_remote_branch_is_told_from_its_remote_even_with_slashes_in_both() {
     let repo = TestRepository::empty().await;
-    for name in ["team", "team/two"] {
-        repo.run(&["remote", "add", name, "https://host/x.git"]).await;
+    // New versions of git refuse to add a remote inside another, but a repository can have them from before.
+    for key in ["remote.team.url", "remote.team/two.url"] {
+        repo.run(&["config", key, "https://host/x.git"]).await;
     }
 
     let split = repo.git.split_remote(&repo.dir, "team/two/fix/login").await;
