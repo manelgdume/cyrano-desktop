@@ -23,7 +23,7 @@ import { useNewAgent } from "@/features/sessions/useNewAgent";
 import { ProjectSidebar } from "./ProjectSidebar";
 import { t } from "@/app/i18n";
 
-const REPO_URL = "https://github.com/cyrano-app/cyrano";
+const REPO_URL = "https://github.com/manelgdume/cyrano-desktop";
 
 /** The one left column: new session, inbox and plugins on top, projects below, and the user
  *  with the settings menu at the bottom. */
