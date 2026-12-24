@@ -1,0 +1,32 @@
+[package]
+name = "cyrano-shared"
+description = "Cyrano shared layer: the base every other layer builds on (errors, typed ids, helpers)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+path = "lib.rs"
+
+[features]
+# Reading foreign JSON into types, for the adapters only.
+json = ["dep:serde_json"]
+# Server-sent-events reader, for the HTTP adapters only.
+sse = ["dep:reqwest", "dep:futures", "dep:serde_json"]
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+reqwest = { version = "0.13", default-features = false, features = ["stream"], optional = true }
+futures = { version = "0.3.34", optional = true }
+serde_json = { workspace = true, optional = true }
+
+[dev-dependencies]
+tracing-subscriber.workspace = true
+
+[lints]
+workspace = true

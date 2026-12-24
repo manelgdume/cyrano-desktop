@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.icns binary
+Cargo.lock linguist-generated
+pnpm-lock.yaml linguist-generated
+ui/src/ipc/bindings.ts linguist-generated

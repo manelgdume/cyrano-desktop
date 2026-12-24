@@ -1,0 +1,349 @@
+@import "tailwindcss";
+
+/* Theme tokens, shadcn style: raw values per theme in `:root` (light) and `.dark`, mapped to
+   Tailwind colors in `@theme inline`. Components only use the semantic names, never a raw value.
+   Each surface token pairs with a `-foreground` token for the text on it. */
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --background: #f4f4f4;
+  --foreground: #141414;
+  --card: #ffffff;
+  --card-foreground: #141414;
+  --popover: #ffffff;
+  --popover-foreground: #141414;
+  --primary: #141414;
+  --primary-foreground: #ffffff;
+  --secondary: #ffffff;
+  --secondary-foreground: #141414;
+  --muted: #fafafa;
+  --muted-foreground: #6e6e6e;
+  --accent: #e6e6e6;
+  --accent-foreground: #141414;
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --border: #e7e7e7;
+  --input: #dcdcdc;
+  --ring: #5e6ad2;
+
+  /* Extensions of the shadcn set. */
+  --panel: #fbfbfb;
+  --hover: #f0f0f0;
+  --active: #ebebeb;
+  --border-strong: #d6d6d6;
+  --input-focus: #c4c4c4;
+  --foreground-soft: #262626;
+  --foreground-dim: #333333;
+  --foreground-subtle: #5c5c5c;
+  --foreground-faint: #8a8a8a;
+  --danger: #dc2626;
+  --success: #16a34a;
+  --warning: #b45309;
+  --info: #2563eb;
+  --attention: #fdecc8;
+  --attention-border: #f2cf8a;
+  --window-close: #c42b1c;
+  --terminal-selection: rgb(120 120 120 / 0.35);
+
+  --status-running: #141414;
+  --status-done: #16a34a;
+  --status-waiting: #2563eb;
+  --status-permission: #b45309;
+  --status-stopped: #ef4444;
+  --status-new: #909090;
+
+  --radius: 0.625rem;
+}
+
+.dark {
+  --background: #070707;
+  --foreground: #eeeeee;
+  --card: #0b0b0b;
+  --card-foreground: #eeeeee;
+  --popover: #121212;
+  --popover-foreground: #eeeeee;
+  --primary: #ededed;
+  --primary-foreground: #060606;
+  --secondary: #0f0f0f;
+  --secondary-foreground: #eeeeee;
+  --muted: #090909;
+  --muted-foreground: #909090;
+  --accent: #161616;
+  --accent-foreground: #eeeeee;
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --border: #191919;
+  --input: #202020;
+  --ring: #5e6ad2;
+
+  --panel: #0e0e0e;
+  --hover: #101010;
+  --active: #141414;
+  --border-strong: #252525;
+  --input-focus: #3c3c3c;
+  --foreground-soft: #d7d7d7;
+  --foreground-dim: #cdcdcd;
+  --foreground-subtle: #a0a0a0;
+  --foreground-faint: #717171;
+  --danger: #f87171;
+  --success: #4ade80;
+  --warning: #e2b340;
+  --info: #60a5fa;
+  --attention: #3b2604;
+  --attention-border: #4a3004;
+
+  --status-running: #ededed;
+  --status-done: #4ade80;
+  --status-waiting: #60a5fa;
+  --status-permission: #fbbf24;
+  --status-stopped: #ef4444;
+  --status-new: #909090;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-panel: var(--panel);
+  --color-hover: var(--hover);
+  --color-active: var(--active);
+  --color-border-strong: var(--border-strong);
+  --color-input-focus: var(--input-focus);
+  --color-foreground-soft: var(--foreground-soft);
+  --color-foreground-dim: var(--foreground-dim);
+  --color-foreground-subtle: var(--foreground-subtle);
+  --color-foreground-faint: var(--foreground-faint);
+  --color-danger: var(--danger);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
+  --color-attention: var(--attention);
+  --color-attention-border: var(--attention-border);
+  --color-window-close: var(--window-close);
+  --color-terminal-selection: var(--terminal-selection);
+
+  --color-status-running: var(--status-running);
+  --color-status-done: var(--status-done);
+  --color-status-waiting: var(--status-waiting);
+  --color-status-permission: var(--status-permission);
+  --color-status-stopped: var(--status-stopped);
+  --color-status-new: var(--status-new);
+
+  /* Radius scale from one base, as in shadcn: sm 5px · md 7px · lg 10px · xl 12px. */
+  --radius-sm: calc(var(--radius) * 0.5);
+  --radius-md: calc(var(--radius) * 0.7);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.2);
+}
+
+@theme {
+  /* Type scale: captions and badges · meta · interface · reading text. Outfit runs small, so the
+     steps sit half a pixel above the usual sizes. */
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1.4;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.45;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.5;
+  --text-base: 0.875rem;
+  --text-base--line-height: 1.6;
+  --text-title: 1.625rem;
+  --text-title--line-height: 2rem;
+  --text-display: 2rem;
+  --text-display--line-height: 2.5rem;
+  --leading-prose: 1.55;
+
+  /* Content widths. */
+  --container-thread: 45rem;
+  --container-page: 53.75rem;
+  --container-form: 42.5rem;
+  --container-dialog: 35rem;
+  --container-dialog-lg: 58.75rem;
+  --container-command: 26.25rem;
+
+  --shadow-raised: 0 10px 30px rgb(0 0 0 / 0.28);
+  --shadow-popover: 0 16px 40px rgb(0 0 0 / 0.45);
+  --shadow-dialog: 0 24px 60px rgb(0 0 0 / 0.5);
+
+  /* Motion: durations and curve shared with lib/motion.tsx. */
+  --dur-fast: 120ms;
+  --dur-base: 180ms;
+  --dur-scroll: 320ms;
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+
+  --animate-pulse-soft: pulse-soft 1.6s ease-in-out infinite;
+  --animate-spin: spin 0.9s linear infinite;
+
+  --font-sans: "Outfit Variable", "Outfit", ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+
+  @keyframes pulse-soft {
+    50% {
+      opacity: 0.35;
+    }
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+}
+
+/* Utilities for the few CSS features Tailwind has no class for. */
+@utility scrollbar-none {
+  scrollbar-width: none;
+}
+/* Room for the scrollbar on both sides, so a centered column stays centered with what sits
+   below the scroller (the feed above the composer). */
+@utility scrollbar-gutter-both {
+  scrollbar-gutter: stable both-edges;
+}
+@utility field-sizing-content {
+  field-sizing: content;
+}
+@utility ligatures-none {
+  font-variant-ligatures: none;
+}
+@utility tab-4 {
+  tab-size: 4;
+}
+@utility grid-cols-cards {
+  grid-template-columns: repeat(auto-fill, minmax(--spacing(62.5), 1fr));
+}
+/* The command bar in the title bar never takes more than about half the window. */
+@utility w-command {
+  width: min(var(--container-command), 45vw);
+}
+/* Dialogs hang from a point a little above the middle; tall ones start higher. */
+@utility pt-dialog {
+  padding-top: 14vh;
+}
+@utility pt-dialog-tall {
+  padding-top: 7vh;
+}
+@utility pt-dialog-low {
+  padding-top: 24vh;
+}
+@utility h-dialog-tall {
+  height: min(45rem, 86vh);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    @apply bg-background font-sans text-sm text-foreground antialiased;
+  }
+
+  button {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: default;
+  }
+  button:focus-visible,
+  a:focus-visible,
+  [role="switch"]:focus-visible {
+    @apply outline-2 outline-offset-1 outline-ring;
+  }
+  input:focus,
+  textarea:focus,
+  select:focus {
+    outline: none;
+  }
+  textarea::placeholder,
+  input::placeholder {
+    @apply text-foreground-faint;
+  }
+}
+
+/* Every colour, border, shadow and opacity change animates (hover, selection, status, theme).
+   Elements that motion drives carry an inline opacity and are left to it; xterm repaints
+   cells itself. Layered so any utility class still wins. */
+@layer base {
+  :where(*, *::before, *::after):not(.xterm, .xterm *, [style*="opacity"]) {
+    transition-property:
+      color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, box-shadow,
+      opacity;
+    transition-duration: var(--dur-fast);
+    transition-timing-function: var(--ease-out);
+  }
+}
+
+/* Safety net for messages not wrapped in a motion component: they fade in as they mount. */
+@layer base {
+  :where([role="alert"], [role="status"]) {
+    transition:
+      opacity var(--dur-base) var(--ease-out),
+      translate var(--dur-base) var(--ease-out);
+    @starting-style {
+      opacity: 0;
+      translate: 0 calc(var(--spacing) * -0.5);
+    }
+  }
+}
+
+/* Scrollbars stay hidden until the pointer is over the area or it is scrolling
+   (`data-scrolling` is set for a moment by lib/scrollbars.ts), and fade in and out. The thumb
+   color is a registered property so it can be transitioned. */
+@property --scrollbar-thumb {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+@layer base {
+  /* In the base layer so a utility's own `transition` wins on the elements that set one. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+    transition: --scrollbar-thumb var(--dur-scroll) var(--ease-out);
+  }
+  *:hover,
+  [data-scrolling] {
+    --scrollbar-thumb: var(--border-strong);
+    transition-duration: var(--dur-base);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pulse-soft,
+  .animate-spin {
+    animation: none;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0s !important;
+  }
+}
+
+/* xterm.js inside the card: keep its own background in step with the theme. */
+.xterm {
+  padding: --spacing(2.5) 0 0 --spacing(3.5);
+  height: 100%;
+}
+.xterm-viewport {
+  background-color: transparent !important;
+}

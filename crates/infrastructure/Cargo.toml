@@ -1,0 +1,48 @@
+[package]
+name = "cyrano-infrastructure"
+description = "Cyrano infrastructure: adapters (port implementations) and Tauri IPC (commands, events, request, response)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+path = "lib.rs"
+
+[dependencies]
+cyrano-shared = { workspace = true, features = ["json", "sse"] }
+cyrano-domain.workspace = true
+cyrano-application.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+async-trait.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+time.workspace = true
+tauri = { version = "2.13", features = [] }
+specta = { version = "=2.0.0-rc.29", features = ["derive", "serde_json1"] }
+specta-typescript = { version = "=0.0.16", features = ["serde"] }
+tauri-specta = { version = "=2.0.0-rc.30", features = ["derive", "typescript"] }
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "sqlite", "macros", "migrate"] }
+futures = "0.3.34"
+reqwest = { version = "0.13", default-features = false, features = ["json", "stream", "native-tls", "charset", "gzip"] }
+tokio = { workspace = true, features = ["process", "io-util", "fs"] }
+keyring = "4.2.0"
+ignore = "0.4.35"
+globset = "0.4.22"
+regex = "1.13.2"
+anthropic = { version = "0.3", default-features = false, features = ["native-tls"] }
+portable-pty = "0.9"
+base64 = "0.22"
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+quick-xml = "0.42"
+
+[dev-dependencies]
+cyrano-application = { workspace = true, features = ["mocks"] }
+mockall_double.workspace = true
+tauri = { version = "2.13", features = ["test"] }
+tempfile = "3"
+
+[lints]
+workspace = true

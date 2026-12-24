@@ -1,0 +1,23 @@
+{
+  "name": "cyrano",
+  "private": true,
+  "version": "0.1.0",
+  "license": "MIT",
+  "packageManager": "pnpm@12.16.1",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "test": "pnpm --filter cyrano-ui test && cargo test --workspace",
+    "test:e2e": "cargo test -p cyrano e2e -- --ignored --test-threads=1",
+    "coverage": "pnpm --filter cyrano-ui coverage",
+    "coverage:rust": "cargo llvm-cov --workspace --html",
+    "lint": "pnpm --filter cyrano-ui lint && cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

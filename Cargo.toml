@@ -1,0 +1,42 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/shared",
+    "crates/domain",
+    "crates/application",
+    "crates/infrastructure",
+    "src-tauri",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+rust-version = "1.95"
+publish = false
+
+[workspace.dependencies]
+# internal
+cyrano-shared = { path = "crates/shared" }
+cyrano-domain = { path = "crates/domain" }
+cyrano-application = { path = "crates/application" }
+cyrano-infrastructure = { path = "crates/infrastructure" }
+
+# shared
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+async-trait = "0.1"
+mockall = "0.15"
+mockall_double = "0.3"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
+uuid = { version = "1", features = ["v7", "serde"] }
+tracing = "0.1"
+tracing-subscriber = "0.3"
+time = { version = "0.3", features = ["serde", "formatting", "parsing"] }
+
+[workspace.lints.clippy]
+# Every import names what it brings; `pub use x::*` in a `mod.rs` and `use super::*` in tests are fine.
+wildcard_imports = "warn"
+# The limit is in `clippy.toml`.
+too_many_lines = "warn"

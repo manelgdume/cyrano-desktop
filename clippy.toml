@@ -1,0 +1,10 @@
+# A function that needs more is doing several things: split it, or say why with
+# `#[expect(clippy::too_many_lines, reason = "…")]`.
+too-many-lines-threshold = 50
+
+# Tests pass the time in, or await a condition with a limit. A justified wait says why with
+# `#[expect(clippy::disallowed_methods, reason = "…")]`.
+disallowed-methods = [
+    { path = "std::thread::sleep", reason = "await a condition instead of a fixed time" },
+    { path = "tokio::time::sleep", reason = "await a condition instead of a fixed time" },
+]
