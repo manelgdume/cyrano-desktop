@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name={{name}}
+Comment=Several coding agents at once, each on its own branch
+Comment[es]=Varios agentes de código a la vez, cada uno en su propia rama
+Exec={{exec}}
+Icon={{icon}}
+Categories={{categories}}
+Keywords=AI;agent;code;git;
+Keywords[es]=IA;agente;código;git;
+StartupWMClass={{exec}}
+Terminal=false

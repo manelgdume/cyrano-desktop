@@ -36,6 +36,24 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "publisher": "Cyrano",
+    "homepage": "https://github.com/manelgdume/cyrano-desktop",
+    "copyright": "© 2026 Cyrano contributors",
+    "category": "DeveloperTool",
+    "shortDescription": "Several coding agents at once, each on its own branch",
+    "windows": {
+      "nsis": {
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
+        "headerImage": "installer/header.bmp",
+        "sidebarImage": "installer/sidebar.bmp",
+        "installerHooks": "installer/hooks.nsh",
+        "languages": [
+          "English",
+          "Spanish"
+        ]
+      }
+    }
   }
 }

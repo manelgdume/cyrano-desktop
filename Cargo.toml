@@ -6,6 +6,7 @@ members = [
     "crates/application",
     "crates/infrastructure",
     "src-tauri",
+    "src-tauri/installer",
 ]
 
 [workspace.package]

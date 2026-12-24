@@ -22,6 +22,20 @@ The app is not released yet, so the database has one migration: change
 `crates/infrastructure/migrations/0001_schema.sql` itself, start from an empty database, and write no
 code to read old data.
 
+## Make a release
+
+1. Write the new version in `Cargo.toml` and `src-tauri/tauri.conf.json`, and commit it.
+2. Push a tag with that version: `git tag v0.1.0` and `git push origin v0.1.0`.
+
+`.github/workflows/release.yml` makes the installers on Windows, macOS and Linux, starts the app from each
+one to try it, and publishes them together: if one fails, none is published. To try it without publishing
+anything, start it by hand from the Actions tab.
+
+What they look like is in `src-tauri/installer`. Windows has its texts and pictures there, and a plugin
+that paints its windows with the font, the buttons and the colors of the app: when those change in
+`ui/src/styles.css`, change them there too. macOS has the background of its window, and Linux the entry
+of its menu of apps.
+
 ## How the code is written
 
 [docs/architecture.md](docs/architecture.md) says where each thing goes. These rules are for

@@ -1,0 +1,140 @@
+name: Release
+
+# `git tag v0.1.0 && git push origin v0.1.0` makes the installers, tries them and publishes them.
+# Started by hand, it does the same without publishing them: they stay in the run.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ github.ref_name }}
+
+jobs:
+  version:
+    name: The tag is the version of the app
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - if: github.ref_type == 'tag'
+        run: test "$TAG" = "v$(jq -r .version src-tauri/tauri.conf.json)"
+
+  # The names have no version, so the address of the last one is always the same. The website links to them.
+  installer:
+    name: Installer (${{ matrix.os }})
+    needs: version
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        # The app needs at least the C library of the system that makes it, so on Linux it is an old one.
+        os: [windows-latest, macos-latest, ubuntu-22.04]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install what Tauri needs
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev \
+            libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev file xdg-utils \
+            xvfb dbus desktop-file-utils
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      # The version is in `rust-toolchain.toml`.
+      - run: rustup show
+      - uses: Swatinem/rust-cache@v2
+      - run: pnpm install --frozen-lockfile
+      - run: mkdir installers
+        shell: bash
+
+      - name: Make it for Windows
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          pnpm build --bundles nsis
+          cp target/release/bundle/nsis/*-setup.exe installers/Cyrano-setup-x64.exe
+      - name: It installs, starts and uninstalls on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $folder = "$env:LOCALAPPDATA\Cyrano"
+          $install = Start-Process installers\Cyrano-setup-x64.exe /S -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "The installer ended with $($install.ExitCode)" }
+          $app = Start-Process "$folder\cyrano.exe" -PassThru
+          if ($app.WaitForExit(15000)) { throw "The app ended with $($app.ExitCode)" }
+          Stop-Process $app -Force
+          $app.WaitForExit()
+          Start-Process "$folder\uninstall.exe" /S -Wait
+          # The uninstaller goes on from a copy of itself.
+          for ($i = 0; (Test-Path "$folder\cyrano.exe") -and $i -lt 30; $i++) { Start-Sleep 1 }
+          if (Test-Path "$folder\cyrano.exe") { throw "The app is still in $folder" }
+
+      # With `CI` set, Tauri does not ask Finder to place the icons and the background of the window.
+      - name: Make it for macOS
+        if: runner.os == 'macOS'
+        run: |
+          rustup target add x86_64-apple-darwin aarch64-apple-darwin
+          env -u CI pnpm build --target universal-apple-darwin --bundles dmg
+          cp target/universal-apple-darwin/release/bundle/dmg/*.dmg installers/Cyrano-macos.dmg
+      - name: It opens and starts on macOS
+        if: runner.os == 'macOS'
+        run: |
+          hdiutil attach installers/Cyrano-macos.dmg -nobrowse -mountpoint "$RUNNER_TEMP/disk"
+          test -f "$RUNNER_TEMP/disk/.DS_Store"
+          cp -R "$RUNNER_TEMP/disk/Cyrano.app" "$RUNNER_TEMP/Cyrano.app"
+          hdiutil detach "$RUNNER_TEMP/disk"
+          codesign --verify --deep --strict "$RUNNER_TEMP/Cyrano.app"
+          lipo "$RUNNER_TEMP/Cyrano.app/Contents/MacOS/cyrano" -verify_arch x86_64 arm64
+          "$RUNNER_TEMP/Cyrano.app/Contents/MacOS/cyrano" &
+          app=$!
+          sleep 15
+          # It fails if the app has already ended.
+          kill "$app"
+
+      - name: Make it for Linux
+        if: runner.os == 'Linux'
+        run: |
+          pnpm build --bundles deb,appimage
+          cp target/release/bundle/deb/*.deb installers/Cyrano-linux-x64.deb
+          cp target/release/bundle/appimage/*.AppImage installers/Cyrano-linux-x64.AppImage
+      - name: It installs and starts on Linux
+        if: runner.os == 'Linux'
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: 1
+        run: |
+          sudo apt-get install -y ./installers/Cyrano-linux-x64.deb
+          dpkg -L cyrano | grep '\.desktop$' | xargs desktop-file-validate
+          chmod +x installers/Cyrano-linux-x64.AppImage
+          for app in cyrano ./installers/Cyrano-linux-x64.AppImage; do
+            # 124 is `timeout` ending it: it was still open.
+            dbus-run-session -- xvfb-run -a timeout 15 "$app" || test $? -eq 124
+          done
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installer-${{ runner.os }}
+          path: installers/*
+          if-no-files-found: error
+
+  publish:
+    name: Publish
+    if: github.ref_type == 'tag'
+    needs: installer
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: installer-*
+          merge-multiple: true
+      - run: sha256sum Cyrano-* > SHA256SUMS
+      - run: gh release create "$TAG" Cyrano-* SHA256SUMS --verify-tag --title "Cyrano $TAG" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

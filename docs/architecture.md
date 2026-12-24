@@ -6,6 +6,7 @@ commands and events.
 ```
 ui/                      React UI
 src-tauri/               the app: starts everything and connects the layers
+  installer/             what the installers look like
 crates/
   infrastructure/        SQLite, git, model providers, terminals… and the commands the UI calls
   application/           use cases: what the user can do

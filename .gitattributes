@@ -2,6 +2,8 @@
 *.png binary
 *.ico binary
 *.icns binary
+*.bmp binary
+*.ttf binary
 Cargo.lock linguist-generated
 pnpm-lock.yaml linguist-generated
 ui/src/ipc/bindings.ts linguist-generated
