@@ -5,7 +5,7 @@ use cyrano_domain::entities::{
     AgentRunId, BilledCall, LlmRequest, LlmTurn, PromptAttachments, ProviderConfig, SessionId,
 };
 use cyrano_domain::exceptions::{ProviderError, StorageError};
-use cyrano_domain::ports::{MockEmitEvent, MockStreamLlmTurn, MockWaitAgentStopped};
+use cyrano_domain::ports::{MockEmitEvent, MockStreamLlmTurn, MockWaitAgentStopped, MockWaitFor};
 use cyrano_domain::value_objects::{Effort, ModelFamily, ModelRef, ProviderKind, StopReason, Usage};
 use cyrano_shared::errors::ErrorKind;
 use mockall::predicate::eq;
@@ -106,12 +106,35 @@ async fn stream(
     record_usage: MockRecordUsageService,
     wait_stopped: MockWaitAgentStopped,
     events: MockEmitEvent,
-) -> Result<AgentTurn, DomainError> {
+) -> Result<ModelAnswer, DomainError> {
+    let wait_for = MockWaitFor::default();
+    ask(
+        provider_config,
+        stream,
+        record_usage,
+        wait_stopped,
+        wait_for,
+        events,
+        ReplyUse::Conversation,
+    )
+    .await
+}
+
+async fn ask(
+    provider_config: MockResolveProviderConfigService,
+    stream: MockStreamLlmTurn,
+    record_usage: MockRecordUsageService,
+    wait_stopped: MockWaitAgentStopped,
+    wait_for: MockWaitFor,
+    events: MockEmitEvent,
+    reply_use: ReplyUse,
+) -> Result<ModelAnswer, DomainError> {
     let service = StreamAgentTurnService::new(StreamAgentTurnServiceDeps {
         provider_config: Arc::new(provider_config),
         stream: Arc::new(stream),
         record_usage: Arc::new(record_usage),
         wait_stopped: Arc::new(wait_stopped),
+        wait_for: Arc::new(wait_for),
         events: Arc::new(events),
     });
     let request = StreamAgentTurnServiceRequest {
@@ -119,10 +142,11 @@ async fn stream(
         billed_session_id: PARENT,
         run_id: RUN,
         model: &request().model,
+        reply_use,
         request: request(),
     };
     let response = timeout(LIMIT, service.execute(request)).await.expect("it ends")?;
-    Ok(response.turn)
+    Ok(response.answer)
 }
 
 /// The card of a tool call comes with the finished turn.
@@ -159,12 +183,12 @@ async fn the_ui_gets_the_reply_as_it_is_written_but_not_the_tool_calls() {
     let record_usage = records(RequestUsage::Measured(vec![billed_call()]));
     let turn = stream(provider(), llm, record_usage, not_stopped(), events).await;
 
-    assert_eq!(turn, Ok(AgentTurn::Finished(reply())));
+    assert_eq!(turn, Ok(ModelAnswer::Turn(AgentTurn::Finished(reply()))));
 }
 
 /// What is left of a reply that had got to here when the user stopped it. Nobody knows what it
 /// used.
-async fn stopped_after(deltas: Vec<LlmEvent>) -> Result<AgentTurn, DomainError> {
+async fn stopped_after(deltas: Vec<LlmEvent>) -> Result<ModelAnswer, DomainError> {
     let (written, stop) = tokio::sync::watch::channel(false);
     let mut llm = MockStreamLlmTurn::default();
     llm.expect_execute().returning(move |input| {
@@ -210,7 +234,7 @@ async fn stop_cuts_the_reply_and_keeps_what_was_written() {
             text: "I will first".into(),
         },
     ];
-    assert_eq!(turn, Ok(AgentTurn::Stopped(written)));
+    assert_eq!(turn, Ok(ModelAnswer::Turn(AgentTurn::Stopped(written))));
 }
 
 /// The model would get a message that says nothing.
@@ -220,7 +244,7 @@ async fn a_reply_that_is_only_thinking_is_not_kept() {
 
     let turn = stopped_after(deltas).await;
 
-    assert_eq!(turn, Ok(AgentTurn::Stopped(vec![])));
+    assert_eq!(turn, Ok(ModelAnswer::Turn(AgentTurn::Stopped(vec![]))));
 }
 
 #[tokio::test]
@@ -244,7 +268,7 @@ async fn a_run_that_was_already_stopped_asks_the_model_for_nothing() {
     )
     .await;
 
-    assert_eq!(turn, Ok(AgentTurn::Stopped(vec![])));
+    assert_eq!(turn, Ok(ModelAnswer::Turn(AgentTurn::Stopped(vec![]))));
 }
 
 /// What it had answered by then is billed; a request it refused is not.
@@ -302,7 +326,7 @@ async fn a_reply_is_not_lost_because_its_cost_cannot_be_noted() {
     )
     .await;
 
-    assert_eq!(turn, Ok(AgentTurn::Finished(reply())));
+    assert_eq!(turn, Ok(ModelAnswer::Turn(AgentTurn::Finished(reply()))));
 }
 
 #[tokio::test]
@@ -324,4 +348,227 @@ async fn a_provider_that_is_gone_is_not_asked() {
     .unwrap_err();
 
     assert_eq!(error.kind, ErrorKind::NotFound);
+}
+
+// ---- a provider that is busy
+
+fn busy(retry_after: Option<u64>) -> ProviderError {
+    ProviderError::Temporary {
+        reason: "overloaded".into(),
+        retry_after: retry_after.map(Duration::from_secs),
+    }
+}
+
+/// It fails with each of these, and then answers `reply()`.
+fn failing_with(errors: Vec<ProviderError>) -> MockStreamLlmTurn {
+    let mut order = Sequence::new();
+    let mut llm = MockStreamLlmTurn::default();
+    for error in errors {
+        llm.expect_execute()
+            .times(1)
+            .in_sequence(&mut order)
+            .return_once(|_| Box::pin(ready(Err(error))));
+    }
+    llm.expect_execute().returning(|_| Box::pin(ready(Ok(reply()))));
+    llm
+}
+
+/// Waits of these seconds, in this order.
+fn waits(seconds: &[u64]) -> MockWaitFor {
+    let mut order = Sequence::new();
+    let mut wait_for = MockWaitFor::default();
+    for seconds in seconds {
+        wait_for
+            .expect_execute()
+            .with(eq(Duration::from_secs(*seconds)))
+            .times(1)
+            .in_sequence(&mut order)
+            .return_const(());
+    }
+    wait_for
+}
+
+async fn answer_after(errors: Vec<ProviderError>, seconds: &[u64]) -> Result<ModelAnswer, DomainError> {
+    let mut record_usage = MockRecordUsageService::default();
+    record_usage.expect_execute().returning(|_| Ok(()));
+    let mut events = MockEmitEvent::default();
+    events.expect_execute().times(seconds.len()).return_const(());
+    let (llm, wait_for) = (failing_with(errors), waits(seconds));
+    let reply_use = ReplyUse::Conversation;
+    ask(
+        provider(),
+        llm,
+        record_usage,
+        not_stopped(),
+        wait_for,
+        events,
+        reply_use,
+    )
+    .await
+}
+
+#[tokio::test]
+async fn a_busy_provider_is_asked_again_after_a_while() {
+    for (errors, seconds) in [
+        (vec![busy(None)], vec![2]),
+        (vec![busy(None), busy(None), busy(None)], vec![2, 4, 8]),
+        (vec![busy(Some(20)), busy(Some(1))], vec![20, 4]),
+    ] {
+        let answer = answer_after(errors, &seconds).await;
+
+        assert_eq!(
+            answer,
+            Ok(ModelAnswer::Turn(AgentTurn::Finished(reply()))),
+            "{seconds:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn it_gives_up_when_the_provider_stays_busy_or_asks_for_too_long() {
+    for (errors, seconds) in [
+        (vec![busy(None); 6], vec![2, 4, 8, 16, 30]),
+        (vec![busy(Some(3_600))], vec![]),
+    ] {
+        let error = answer_after(errors, &seconds).await.unwrap_err();
+
+        assert_eq!(error.message, "llm failed: overloaded", "{seconds:?}");
+    }
+}
+
+#[tokio::test]
+async fn the_user_sees_why_it_waits() {
+    let mut events = MockEmitEvent::default();
+    events
+        .expect_execute()
+        .with(eq(DomainEvent::AgentActivityChanged {
+            session_id: SESSION,
+            activity: AgentActivity::Retrying {
+                retry: 1,
+                retries: 5,
+                wait_ms: 2_000,
+                reason: "overloaded".into(),
+            },
+        }))
+        .times(1)
+        .return_const(());
+    let mut record_usage = MockRecordUsageService::default();
+    record_usage.expect_execute().returning(|_| Ok(()));
+    let (llm, wait_for) = (failing_with(vec![busy(None)]), waits(&[2]));
+    let reply_use = ReplyUse::Conversation;
+
+    let answer = ask(
+        provider(),
+        llm,
+        record_usage,
+        not_stopped(),
+        wait_for,
+        events,
+        reply_use,
+    )
+    .await;
+
+    assert!(answer.is_ok());
+}
+
+#[tokio::test]
+async fn stop_ends_the_wait() {
+    let mut order = Sequence::new();
+    let mut wait_stopped = MockWaitAgentStopped::default();
+    wait_stopped
+        .expect_execute()
+        .times(1)
+        .in_sequence(&mut order)
+        .returning(|_| Box::pin(pending()));
+    wait_stopped
+        .expect_execute()
+        .times(1)
+        .in_sequence(&mut order)
+        .returning(|_| Box::pin(ready(())));
+    let mut events = MockEmitEvent::default();
+    events.expect_execute().return_const(());
+    let mut llm = MockStreamLlmTurn::default();
+    llm.expect_execute()
+        .times(1)
+        .returning(|_| Box::pin(ready(Err(busy(None)))));
+
+    let answer = stream(
+        provider(),
+        llm,
+        MockRecordUsageService::default(),
+        wait_stopped,
+        events,
+    )
+    .await;
+
+    assert_eq!(answer, Ok(ModelAnswer::Turn(AgentTurn::Stopped(vec![]))));
+}
+
+/// It is not running, and the user should know at once.
+#[tokio::test]
+async fn a_local_server_is_not_asked_again() {
+    let mut local = MockResolveProviderConfigService::default();
+    local.expect_execute().times(1).returning(|_| {
+        let config = ProviderConfig {
+            local: true,
+            ..config()
+        };
+        Ok(ResolveProviderConfigServiceResponse { config })
+    });
+    let llm = failing_with(vec![busy(None)]);
+
+    let answer = stream(
+        local,
+        llm,
+        MockRecordUsageService::default(),
+        not_stopped(),
+        MockEmitEvent::default(),
+    )
+    .await;
+
+    assert_eq!(answer.unwrap_err().kind, ErrorKind::Unavailable);
+}
+
+#[tokio::test]
+async fn a_conversation_that_does_not_fit_is_an_answer() {
+    let mut llm = MockStreamLlmTurn::default();
+    llm.expect_execute()
+        .times(1)
+        .returning(|_| Box::pin(ready(Err(ProviderError::ContextExceeded("too long".into())))));
+
+    let answer = stream(
+        provider(),
+        llm,
+        MockRecordUsageService::default(),
+        not_stopped(),
+        MockEmitEvent::default(),
+    )
+    .await;
+
+    assert_eq!(answer, Ok(ModelAnswer::ContextExceeded("too long".into())));
+}
+
+#[tokio::test]
+async fn the_user_does_not_see_a_summary_as_it_is_written() {
+    let mut llm = MockStreamLlmTurn::default();
+    llm.expect_execute().times(1).returning(|input| {
+        (input.on_event)(LlmEvent::TextDelta("Hello".into()));
+        Box::pin(ready(Ok(reply())))
+    });
+    let record_usage = records(RequestUsage::Measured(vec![billed_call()]));
+    let (wait_for, events) = (MockWaitFor::default(), MockEmitEvent::default());
+    let reply_use = ReplyUse::Summary;
+
+    let answer = ask(
+        provider(),
+        llm,
+        record_usage,
+        not_stopped(),
+        wait_for,
+        events,
+        reply_use,
+    )
+    .await;
+
+    assert_eq!(answer, Ok(ModelAnswer::Turn(AgentTurn::Finished(reply()))));
 }

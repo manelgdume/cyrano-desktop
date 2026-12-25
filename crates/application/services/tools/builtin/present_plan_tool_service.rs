@@ -24,6 +24,7 @@ impl RunTool for PresentPlanToolService {
             is_error: false,
             meta: json!({ "plan": plan }),
             ends_turn: Some(TurnEnd::PlanPresented),
+            images: vec![],
         })
     }
 }

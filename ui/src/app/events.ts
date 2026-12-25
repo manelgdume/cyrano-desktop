@@ -39,6 +39,8 @@ const handlers: Handlers = {
   },
   assistantDeltaEventResponse: (_qc, delta) =>
     useLive.getState().appendDelta(delta.sessionId, delta.kind, delta.text),
+  agentActivityChangedEventResponse: (_qc, { sessionId, activity }) =>
+    useLive.getState().setActivity(sessionId, activity),
   messageAddedEventResponse: (queryClient, { message }) => {
     patchHistory(queryClient, message.sessionId, (history) => ({
       ...history,

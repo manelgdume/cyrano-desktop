@@ -7,18 +7,21 @@ use super::providers::ProvidersWiring;
 use super::usage::UsageWiring;
 use cyrano_application::factories::{ToolFactory, ToolFactoryDeps};
 use cyrano_application::services::{
-    AuthorizeToolCallService, AuthorizeToolCallServiceDeps, BuildAgentRequestService,
-    BuildAgentRequestServiceDeps, CallPluginToolService, CallPluginToolServiceDeps, EndAgentRunService,
-    EndAgentRunServiceDeps, ExecuteToolService, ExecuteToolServiceDeps, ListPluginToolSpecsService,
-    ListPluginToolSpecsServiceDeps, ListToolSpecsService, ListToolSpecsServiceDeps,
-    LoadPromptAttachmentsService, LoadPromptAttachmentsServiceDeps, PrepareWorktreeService,
-    PrepareWorktreeServiceDeps, ResolveModelService, ResolveModelServiceDeps, RunAgentService,
-    RunAgentServiceDeps, RunPluginAfterHooksService, RunPluginAfterHooksServiceDeps,
-    RunPluginBeforeHooksService, RunPluginBeforeHooksServiceDeps, RunSubagentService, RunSubagentServiceDeps,
-    RunToolCallsService, RunToolCallsServiceDeps, SaveAgentRunService, SaveAgentRunServiceDeps,
-    StartAgentService, StartAgentServiceDeps, StreamAgentTurnService, StreamAgentTurnServiceDeps,
+    AskAgentModelService, AskAgentModelServiceDeps, AuthorizeToolCallService, AuthorizeToolCallServiceDeps,
+    BuildAgentRequestService, BuildAgentRequestServiceDeps, CallPluginToolService, CallPluginToolServiceDeps,
+    CompactConversationService, CompactConversationServiceDeps, EndAgentRunService, EndAgentRunServiceDeps,
+    ExecuteToolService, ExecuteToolServiceDeps, ListPluginToolSpecsService, ListPluginToolSpecsServiceDeps,
+    ListToolSpecsService, ListToolSpecsServiceDeps, LoadPromptAttachmentsService,
+    LoadPromptAttachmentsServiceDeps, PrepareWorktreeService, PrepareWorktreeServiceDeps,
+    ReadProjectInstructionsService, ReadProjectInstructionsServiceDeps, ResolveModelService,
+    ResolveModelServiceDeps, RunAgentService, RunAgentServiceDeps, RunPluginAfterHooksService,
+    RunPluginAfterHooksServiceDeps, RunPluginBeforeHooksService, RunPluginBeforeHooksServiceDeps,
+    RunSubagentService, RunSubagentServiceDeps, RunToolCallsService, RunToolCallsServiceDeps,
+    SaveAgentRunService, SaveAgentRunServiceDeps, StartAgentService, StartAgentServiceDeps,
+    StreamAgentTurnService, StreamAgentTurnServiceDeps,
 };
 use cyrano_application::use_cases::{agents, permissions};
+use cyrano_domain::ports::StopAllCommands;
 use std::sync::Arc;
 use tauri::{AppHandle, Manager, Runtime};
 
@@ -45,8 +48,7 @@ impl AgentWiring {
             messages: core.repositories.messages.clone(),
             tool_calls: core.repositories.tool_calls.clone(),
             resolve_model: Self::resolve_model(core, providers),
-            build_request: Self::build_request(core, providers, plugins, tool_specs.clone()),
-            stream_turn: Self::stream_turn(core, providers),
+            ask_model: Self::ask_model(core, providers, plugins, tool_specs.clone()),
             run_tools: Self::run_tools(core, plugins, &save_run, &run_subagent),
             save_run: save_run.clone(),
             worktrees: worktrees.clone(),
@@ -97,6 +99,27 @@ impl AgentWiring {
         }))
     }
 
+    fn ask_model(
+        core: &Core,
+        providers: &ProvidersWiring,
+        plugins: &PluginsWiring,
+        tool_specs: Arc<ListToolSpecsService>,
+    ) -> Arc<AskAgentModelService> {
+        let stream_turn = Self::stream_turn(core, providers);
+        Arc::new(AskAgentModelService::new(AskAgentModelServiceDeps {
+            models: providers.all_models.clone(),
+            build_request: Self::build_request(core, providers, plugins, tool_specs),
+            stream_turn: stream_turn.clone(),
+            compact: Arc::new(CompactConversationService::new(CompactConversationServiceDeps {
+                messages: core.repositories.messages.clone(),
+                stream_turn,
+                events: core.events.clone(),
+                ids: core.ids.clone(),
+                clock: core.clock.clone(),
+            })),
+        }))
+    }
+
     fn build_request(
         core: &Core,
         providers: &ProvidersWiring,
@@ -114,6 +137,11 @@ impl AgentWiring {
                     models: providers.all_models.clone(),
                 },
             )),
+            instructions: Arc::new(ReadProjectInstructionsService::new(
+                ReadProjectInstructionsServiceDeps {
+                    read_file: core.files.clone(),
+                },
+            )),
             skills: plugins.skills.clone(),
         }))
     }
@@ -124,6 +152,7 @@ impl AgentWiring {
             stream: core.llm.clone(),
             record_usage: UsageWiring::record_usage(core),
             wait_stopped: core.runs.clone(),
+            wait_for: core.wait_for.clone(),
             events: core.events.clone(),
         }))
     }
@@ -180,6 +209,7 @@ impl AgentWiring {
             get_project: core.get_project.clone(),
             checkpoints: core.git.checkpoints.clone(),
             drop_permissions: core.permissions.clone(),
+            stop_commands: core.background.clone(),
             release_slot: core.runs.clone(),
             events: core.events.clone(),
             clock: core.clock.clone(),
@@ -199,6 +229,7 @@ impl AgentWiring {
             messages: core.repositories.messages.clone(),
             authorize: Self::authorize(core, plugins, save_run),
             executor: Self::executor(core, plugins, run_subagent),
+            store_attachments: core.store_attachments.clone(),
             wait_stopped: core.runs.clone(),
             events: core.events.clone(),
             ids: core.ids.clone(),
@@ -215,12 +246,16 @@ impl AgentWiring {
         Arc::new(ExecuteToolService::new(ExecuteToolServiceDeps {
             tools: Arc::new(ToolFactory::new(ToolFactoryDeps {
                 read_file: core.files.clone(),
+                read_binary_file: core.files.clone(),
                 write_file: core.files.clone(),
                 file_exists: core.files.clone(),
                 list_directory: core.files.clone(),
                 glob: core.files.clone(),
                 grep: core.files.clone(),
                 run_process: core.process.clone(),
+                start_command: core.background.clone(),
+                read_command_output: core.background.clone(),
+                stop_command: core.background.clone(),
                 run_subagent: run_subagent.clone(),
                 skills: plugins.skills.clone(),
                 read_skill_file: plugins.skill_files.clone(),
@@ -275,6 +310,8 @@ impl AgentWiring {
     }
 
     pub(super) fn register<R: Runtime>(&self, app: &AppHandle<R>, core: &Core) {
+        let commands: Arc<dyn StopAllCommands> = core.background.clone();
+        app.manage(commands);
         app.manage(agents::DescribeAgentModeUseCase::new(
             agents::DescribeAgentModeUseCaseDeps {
                 tool_specs: self.tool_specs.clone(),

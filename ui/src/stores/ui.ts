@@ -21,6 +21,13 @@ const clamp = (width: number, { min, max }: { min: number; max: number }) =>
 /** How a file opens: its diff (from Changes) or the editor (from Files). */
 export type FileMode = "diff" | "edit";
 
+export interface OpenFile {
+  path: string;
+  mode: FileMode;
+  /** The branch it is read from, when it is not the one checked out. */
+  branch?: string;
+}
+
 /** How the Changes tab lists files, and in what order. */
 export type ChangesView = "list" | "tree";
 export type ChangesSort = "path" | "name" | "status";
@@ -43,8 +50,8 @@ interface UiState {
   panelTab: PanelTab | null;
   changesView: ChangesView;
   changesSort: ChangesSort;
-  /** File shown in the center instead of the feed (from the Changes panel). */
-  file: { path: string; mode: FileMode } | null;
+  /** File shown in the center instead of the feed. */
+  file: OpenFile | null;
   modal: Modal;
   /** Session waiting for the user to confirm its deletion. */
   deleteId: string | null;
@@ -74,6 +81,8 @@ interface UiState {
   goInbox: () => void;
   toggleRight: () => void;
   openFile: (path: string, mode?: FileMode) => void;
+  /** Opens a file as a branch that is not checked out has it, to read it. */
+  openBranchFile: (path: string, branch: string) => void;
   closeFile: () => void;
   openModal: (modal: Modal) => void;
   askDelete: (sessionId: string | null) => void;
@@ -140,6 +149,7 @@ export const useUi = create<UiState>()(
       toggleRight: () => set((ui) => ({ rightOpen: !ui.rightOpen })),
       openFile: (path, mode) =>
         set((ui) => ({ page: "main", file: { path, mode: mode ?? ui.file?.mode ?? "diff" } })),
+      openBranchFile: (path, branch) => set({ page: "main", file: { path, mode: "edit", branch } }),
       closeFile: () => set({ file: null }),
       openModal: (modal) => set({ modal }),
       askDelete: (deleteId) => set({ deleteId }),

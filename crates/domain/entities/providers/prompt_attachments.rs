@@ -8,10 +8,11 @@ pub struct PromptAttachments(pub HashMap<AttachmentId, PromptPart>);
 
 impl PromptAttachments {
     /// A user message in pieces: its files, each after its name, and then its text (models
-    /// answer better with the text last).
+    /// answer better with the text last). The pictures of tool results are among them: not every
+    /// provider takes them inside the result.
     pub fn parts_of(&self, message: &Message) -> Vec<PromptPart> {
         let mut parts = Vec::new();
-        for attachment in message.attachments() {
+        for attachment in message.files() {
             match self.0.get(&attachment.id) {
                 Some(PromptPart::Text(text)) => parts.push(PromptPart::Text(text.clone())),
                 Some(part) => {
@@ -56,8 +57,11 @@ mod tests {
                 Block::Attachment {
                     attachment: shown.clone(),
                 },
-                Block::Attachment {
-                    attachment: gone.clone(),
+                Block::ToolResult {
+                    tool_use_id: "call".into(),
+                    content: "[Image old.png]".into(),
+                    is_error: false,
+                    attachments: vec![gone.clone()],
                 },
             ],
             model: None,

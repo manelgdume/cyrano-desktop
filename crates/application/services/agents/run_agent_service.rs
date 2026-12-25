@@ -1,16 +1,15 @@
 use crate::request::{
-    BuildAgentRequestServiceRequest, GetProjectServiceRequest, GetSessionServiceRequest,
-    PrepareWorktreeServiceRequest, ResolveModelServiceRequest, RunAgentServiceRequest, RunMoment,
-    RunMomentHooksServiceRequest, RunToolCallsServiceRequest, SaveAgentRunServiceRequest,
-    StreamAgentTurnServiceRequest, UpdateSessionServiceRequest,
+    AskAgentModelServiceRequest, BuildAgentRequestServiceRequest, GetProjectServiceRequest,
+    GetSessionServiceRequest, PrepareWorktreeServiceRequest, ResolveModelServiceRequest,
+    RunAgentServiceRequest, RunMoment, RunMomentHooksServiceRequest, RunToolCallsServiceRequest,
+    SaveAgentRunServiceRequest, UpdateSessionServiceRequest,
 };
 use crate::response::RunAgentServiceResponse;
 use crate::services::ToolContext;
 #[cfg_attr(test, mockall_double::double)]
 use crate::services::{
-    BuildAgentRequestService, GetProjectService, GetSessionService, PrepareWorktreeService,
-    ResolveModelService, RunMomentHooksService, RunToolCallsService, SaveAgentRunService,
-    StreamAgentTurnService, UpdateSessionService,
+    AskAgentModelService, GetProjectService, GetSessionService, PrepareWorktreeService, ResolveModelService,
+    RunMomentHooksService, RunToolCallsService, SaveAgentRunService, UpdateSessionService,
 };
 use cyrano_domain::entities::{AgentRun, LlmTurn, Message, MessageId, Project, Session, SessionId, ToolCall};
 use cyrano_domain::ports::{CurrentTime, EmitEvent, GenerateId, SaveCheckpoint, SaveCheckpointInput};
@@ -31,8 +30,7 @@ pub struct RunAgentServiceDeps {
     pub messages: Arc<dyn MessageRepository>,
     pub tool_calls: Arc<dyn ToolCallRepository>,
     pub resolve_model: Arc<ResolveModelService>,
-    pub build_request: Arc<BuildAgentRequestService>,
-    pub stream_turn: Arc<StreamAgentTurnService>,
+    pub ask_model: Arc<AskAgentModelService>,
     pub run_tools: Arc<RunToolCallsService>,
     pub save_run: Arc<SaveAgentRunService>,
     pub worktrees: Arc<PrepareWorktreeService>,
@@ -95,13 +93,16 @@ impl RunAgentService {
         let mut session = self.session(run.session_id).await?;
         let model = self.resolve_session_model(&mut session).await?;
         let root = session.workdir(project);
-        let request = BuildAgentRequestServiceRequest {
-            session: &session,
-            project,
-            workdir: root,
-            model: &model,
+        let request = AskAgentModelServiceRequest {
+            run_id: run.id,
+            conversation: BuildAgentRequestServiceRequest {
+                session: &session,
+                project,
+                workdir: root,
+                model: &model,
+            },
         };
-        let turn = match self.ask_model(run, request).await? {
+        let turn = match self.deps.ask_model.execute(request).await?.turn {
             AgentTurn::Finished(turn) => turn,
             AgentTurn::Stopped(written) => {
                 self.save_cut_reply(run, &model, written).await?;
@@ -121,28 +122,6 @@ impl RunAgentService {
             root,
         };
         self.follow_stop_reason(run, stop, context, &message).await
-    }
-
-    /// Builds the request for the next model call and streams the reply.
-    async fn ask_model(
-        &self,
-        run: &AgentRun,
-        input: BuildAgentRequestServiceRequest<'_>,
-    ) -> Result<AgentTurn, DomainError> {
-        let model = input.model;
-        let billed_session_id = input.session.visible_id();
-        let request = self.deps.build_request.execute(input).await?.request;
-        self.deps
-            .stream_turn
-            .execute(StreamAgentTurnServiceRequest {
-                session_id: run.session_id,
-                billed_session_id,
-                run_id: run.id,
-                model,
-                request,
-            })
-            .await
-            .map(|response| response.turn)
     }
 
     /// Gives the session its worktree if it needs one, and saves the files as they are before
@@ -322,6 +301,7 @@ impl RunAgentService {
                 tool_use_id: id.to_string(),
                 content: reason.to_string(),
                 is_error: true,
+                attachments: vec![],
             })
             .collect();
         if results.is_empty() {

@@ -2,7 +2,7 @@ use crate::entities::{
     AgentRun, Message, PermissionRequest, PermissionRequestId, ProjectId, Session, SessionId, TerminalId,
     ToolCall,
 };
-use crate::value_objects::DeltaKind;
+use crate::value_objects::{AgentActivity, DeltaKind};
 use serde::{Deserialize, Serialize};
 
 /// Something that happened and the UI should know about. Emitted through the
@@ -18,6 +18,11 @@ pub enum DomainEvent {
         session_id: SessionId,
         kind: DeltaKind,
         text: String,
+    },
+    /// The agent does something other than writing, until it writes again or its run ends.
+    AgentActivityChanged {
+        session_id: SessionId,
+        activity: AgentActivity,
     },
     /// A message was stored (the streamed reply is complete, or tool results came back).
     MessageAdded(Message),

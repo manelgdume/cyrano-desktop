@@ -43,7 +43,22 @@ async fn a_command_that_takes_too_long_is_stopped() {
 async fn only_the_start_of_a_long_output_is_kept() {
     let long = vec![b'x'; ShellProcessesAdapter::MAX_CAPTURE + 10_000];
 
-    let kept = ShellProcessesAdapter::read_capped(long.as_slice()).await;
+    let kept = Captured::default();
+    ShellProcessesAdapter::capture(long.as_slice(), kept.clone()).await;
 
-    assert_eq!(kept.len(), ShellProcessesAdapter::MAX_CAPTURE);
+    assert_eq!(kept.lock().unwrap().len(), ShellProcessesAdapter::MAX_CAPTURE);
+}
+
+/// A server left running keeps the output open.
+#[tokio::test]
+async fn a_command_that_leaves_a_program_running_does_not_wait_for_it() {
+    let command = if cfg!(windows) {
+        "echo ready; Start-Process -NoNewWindow powershell '-Command', 'Start-Sleep 20'"
+    } else {
+        "echo ready; sleep 20 &"
+    };
+
+    let output = run(command, 15_000).await;
+
+    assert_eq!((output.stdout.trim(), output.timed_out), ("ready", false));
 }

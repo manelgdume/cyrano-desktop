@@ -3,8 +3,8 @@ use async_trait::async_trait;
 use cyrano_domain::entities::{DirEntry, GrepMatch, WorkspacePath};
 use cyrano_domain::exceptions::{WorkspaceError, WorkspaceResult};
 use cyrano_domain::ports::{
-    FileExists, GlobFiles, GlobFilesInput, GrepFiles, GrepFilesInput, ListDirectory, ReadFile, WriteFile,
-    WriteFileInput,
+    FileExists, GlobFiles, GlobFilesInput, GrepFiles, GrepFilesInput, ListDirectory, ReadBinaryFile,
+    ReadFile, WriteFile, WriteFileInput,
 };
 use globset::{Glob, GlobMatcher};
 use regex::Regex;
@@ -41,7 +41,7 @@ impl FsFilesAdapter {
         WorkspaceError::io(format!("{}: {reason}", path.display()))
     }
 
-    fn read_text(path: &Path) -> WorkspaceResult<String> {
+    fn read_bytes(path: &Path) -> WorkspaceResult<Vec<u8>> {
         let refused = |reason: &str| Err(WorkspaceError::io(format!("{} {reason}", path.display())));
         let meta = std::fs::metadata(path).map_err(|error| Self::failure(path, error))?;
         if meta.is_dir() {
@@ -50,9 +50,13 @@ impl FsFilesAdapter {
         if meta.len() > Self::MAX_FILE_BYTES {
             return refused("is larger than 5 MB");
         }
-        let bytes = std::fs::read(path).map_err(|error| Self::failure(path, error))?;
+        std::fs::read(path).map_err(|error| Self::failure(path, error))
+    }
+
+    fn read_text(path: &Path) -> WorkspaceResult<String> {
+        let bytes = Self::read_bytes(path)?;
         if bytes.iter().take(Self::BINARY_CHECK_BYTES).any(|byte| *byte == 0) {
-            return refused("is a binary file");
+            return Err(WorkspaceError::io(format!("{} is a binary file", path.display())));
         }
         Ok(String::from_utf8_lossy(&bytes).into_owned())
     }
@@ -93,6 +97,14 @@ impl ReadFile for FsFilesAdapter {
     async fn execute<'a>(&self, file: WorkspacePath<'a>) -> WorkspaceResult<String> {
         let (folder, path) = (WorkspaceFolder::new(file.root), PathBuf::from(file.path));
         Self::on_disk(move || Self::read_text(&folder.resolve(&path)?)).await
+    }
+}
+
+#[async_trait]
+impl ReadBinaryFile for FsFilesAdapter {
+    async fn execute<'a>(&self, file: WorkspacePath<'a>) -> WorkspaceResult<Vec<u8>> {
+        let (folder, path) = (WorkspaceFolder::new(file.root), PathBuf::from(file.path));
+        Self::on_disk(move || Self::read_bytes(&folder.resolve(&path)?)).await
     }
 }
 

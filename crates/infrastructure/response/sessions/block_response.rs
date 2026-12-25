@@ -22,6 +22,10 @@ pub enum BlockResponse {
         tool_use_id: String,
         content: String,
         is_error: bool,
+        attachments: Vec<AttachmentResponse>,
+    },
+    Compaction {
+        summary: String,
     },
     Attachment {
         attachment: AttachmentResponse,
@@ -41,11 +45,14 @@ impl From<Block> for BlockResponse {
                 tool_use_id,
                 content,
                 is_error,
+                attachments,
             } => Self::ToolResult {
                 tool_use_id,
                 content,
                 is_error,
+                attachments: attachments.into_iter().map(Into::into).collect(),
             },
+            Block::Compaction { summary } => Self::Compaction { summary },
             Block::Attachment { attachment } => Self::Attachment {
                 attachment: attachment.into(),
             },
@@ -63,6 +70,7 @@ mod tests {
             tool_use_id: "t".into(),
             content: "x".into(),
             is_error: true,
+            attachments: vec![],
         };
 
         let json = serde_json::to_value(BlockResponse::from(block)).unwrap();

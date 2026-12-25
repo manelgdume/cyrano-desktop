@@ -44,6 +44,7 @@ fn calls_and_their_results_go_as_chat_messages() {
         tool_use_id: "c1".into(),
         content: "body".into(),
         is_error: false,
+        attachments: vec![],
     };
     let history = [
         TestConversation::message(Role::Assistant, vec![call]),

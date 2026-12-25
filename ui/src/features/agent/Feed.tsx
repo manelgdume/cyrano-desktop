@@ -2,7 +2,7 @@ import { TriangleAlert } from "lucide-react";
 import { useRef } from "react";
 import { t } from "@/app/i18n";
 import { useHistory } from "@/app/queries/sessions";
-import type { PermissionRequest, Session } from "@/ipc/api";
+import type { AgentActivity, PermissionRequest, Session } from "@/ipc/api";
 import { ICON } from "@/lib/icons";
 import { AnimatePresence, DUR, launch, motion, rise } from "@/lib/motion";
 import { useLive, type Stream } from "@/stores/live";
@@ -29,6 +29,7 @@ export function Feed({
 }) {
   const history = useHistory(session.id);
   const stream = useLive((live) => live.streams[session.id]);
+  const activity = useLive((live) => live.activities[session.id]);
   const error = describeEnd(session.end);
   const { box, onScroll } = useStickToBottom(session.id);
 
@@ -66,7 +67,7 @@ export function Feed({
           ))}
         </AnimatePresence>
         {stream && <LiveReply stream={stream} />}
-        {working && <Working />}
+        {working && <Working activity={activity} />}
         <FeedTail pending={pending} error={error} queued={queued} />
       </div>
     </div>
@@ -135,16 +136,36 @@ function LiveReply({ stream }: { stream: Stream }) {
 /** Between steps (waiting for the model, or for its first words) nothing else moves: this line
  *  takes the live slot, like the other steps in progress. It shows after a short wait, so the
  *  gaps between rounds don't flash it. */
-function Working() {
+function Working({ activity }: { activity: AgentActivity | undefined }) {
+  const failure = activity?.type === "retrying" ? activity.reason : null;
   return (
     <motion.p
       initial={{ opacity: 0 }}
       animate={{ opacity: 1, transition: { delay: 0.4, duration: DUR.fast } }}
-      className="m-0 self-start py-0.5 text-sm text-muted-foreground"
+      className="m-0 flex max-w-full gap-1.5 self-start py-0.5 text-sm text-muted-foreground"
     >
-      <span className="animate-pulse-soft">{t("Working…")}</span>
+      <span className="shrink-0 animate-pulse-soft">{describeActivity(activity)}</span>
+      {failure && (
+        <span title={failure} className="min-w-0 truncate text-foreground-faint">
+          {failure}
+        </span>
+      )}
     </motion.p>
   );
+}
+
+function describeActivity(activity: AgentActivity | undefined): string {
+  switch (activity?.type) {
+    case "retrying":
+      return t("The provider failed. Trying again ({retry} of {retries})…", {
+        retry: activity.retry,
+        retries: activity.retries,
+      });
+    case "compacting":
+      return t("Summarizing the conversation…");
+    default:
+      return t("Working…");
+  }
 }
 
 /** What the session waits for, after everything else. While it runs the feed itself shows the

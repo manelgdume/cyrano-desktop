@@ -5,6 +5,7 @@ use cyrano_domain::entities::{MessageId, Project, ProjectId, Session, SessionId,
 use cyrano_domain::exceptions::{GitError, GitResult, StorageError};
 use cyrano_domain::ports::{
     MockCurrentTime, MockDropSessionPermissions, MockEmitEvent, MockReleaseAgentSlot, MockSaveCheckpoint,
+    MockStopSessionCommands,
 };
 use cyrano_domain::repositories::{MockAgentRunRepository, MockToolCallRepository};
 use cyrano_domain::value_objects::{AgentRunState, ToolCallStatus, ToolKind};
@@ -30,6 +31,7 @@ struct Mocks {
     get_project: MockGetProjectService,
     checkpoints: MockSaveCheckpoint,
     drop_permissions: MockDropSessionPermissions,
+    stop_commands: MockStopSessionCommands,
     release_slot: MockReleaseAgentSlot,
     events: MockEmitEvent,
     order: Sequence,
@@ -74,6 +76,7 @@ impl Mocks {
             .withf(|request| request.id == PROJECT)
             .times(1)
             .returning(|_| Ok(GetProjectServiceResponse { project: project() }));
+        mocks.expect_commands_stopped();
         let name = CheckpointName::after_message(SESSION, PROMPT);
         mocks
             .checkpoints
@@ -95,6 +98,16 @@ impl Mocks {
             .times(1)
             .return_const(Ok(calls));
         mocks
+    }
+
+    /// Before the files are saved: nothing goes on changing them.
+    fn expect_commands_stopped(&mut self) {
+        self.stop_commands
+            .expect_execute()
+            .with(eq(SESSION))
+            .times(1)
+            .in_sequence(&mut self.order)
+            .return_const(());
     }
 
     fn expect_ended(&mut self, end: AgentRunEnd) {
@@ -122,6 +135,7 @@ impl Mocks {
             get_project: Arc::new(self.get_project),
             checkpoints: Arc::new(self.checkpoints),
             drop_permissions: Arc::new(self.drop_permissions),
+            stop_commands: Arc::new(self.stop_commands),
             release_slot: Arc::new(self.release_slot),
             events: Arc::new(self.events),
             clock: Arc::new(clock),
@@ -266,6 +280,7 @@ async fn the_run_of_a_subagent_ends_without_a_checkpoint() {
         })
     });
     mocks.drop_permissions.expect_execute().return_const(());
+    mocks.expect_commands_stopped();
     mocks.tool_calls.expect_list_by_run().returning(|_| Ok(vec![]));
     mocks.expect_ended(AgentRunEnd::ReadyForReview);
 

@@ -71,6 +71,18 @@ per file, and only when there is data.
   while the parent waits. `RunToolCallsService` runs up to four at the same time if they only read. One
   that edits works alone, because they all share the same files. What it asks permission for is shown
   in the session of its parent, and it can not start others.
+- The prompt has the instructions of the project, from its `AGENTS.md` and `CLAUDE.md`
+  (`ReadProjectInstructionsService`).
+- `AskAgentModelService` asks the model for each reply. If the conversation does not fit in its context,
+  by an estimate or because the provider says so, `CompactConversationService` has the model summarize
+  it. The summary is a `Block::Compaction` in the conversation: the user still sees everything, and the
+  model gets only what follows from the last one. It works the same with every provider.
+- A provider that fails for a while (`ProviderError::Temporary`) is asked again up to five times by
+  `StreamAgentTurnService`, but not a local server. Meanwhile the UI gets an `AgentActivity`.
+- A command that `bash` starts in the background goes on until the agent stops it, its run ends or the
+  app closes (`BackgroundCommandsAdapter`). It ends with everything it started (`ShellProcess`).
+- The pictures a tool gives, `read_file` or an MCP server, are kept as attachments of its result, and
+  reach the model like the ones of a prompt.
 - `EvaluatePermissionService` decides whether a call runs, asks or is refused.
 - A **checkpoint** is a commit under `refs/cyrano/checkpoints/` with every file as it was when a run
   starts and ends. It uses an index of its own, so yours and your files are never touched. Rewind and

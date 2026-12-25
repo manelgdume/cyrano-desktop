@@ -30,6 +30,7 @@ fn a_function_response_has_the_function_name_and_never_a_made_up_id() {
         tool_use_id: "g1".into(),
         content: "hit".into(),
         is_error: false,
+        attachments: vec![],
     };
     let history = [
         TestConversation::message(Role::Assistant, vec![call("g1", "grep", json!({"pattern": "x"}))]),
@@ -54,6 +55,7 @@ fn replays_signed_parts_and_echoes_gemini_call_ids() {
         tool_use_id: id.into(),
         content: content.into(),
         is_error,
+        attachments: vec![],
     };
     let calls = vec![call("fc_1", "grep", json!({})), call("fc_2", "ls", json!({}))];
     let history = [

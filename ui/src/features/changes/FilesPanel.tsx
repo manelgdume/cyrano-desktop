@@ -2,13 +2,16 @@ import { ChevronRight, File, Folder, Search } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { t } from "@/app/i18n";
 import type { Scope } from "@/app/queries/keys";
+import { ErrorMessage } from "@/components/error-message";
 import { Input } from "@/components/ui/input";
 import { shortPath } from "@/features/agent/format";
+import type { FileChange } from "@/ipc/api";
 import { toggled } from "@/lib/collections";
 import { ICON } from "@/lib/icons";
 import { AnimatePresence, Row } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { useUi } from "@/stores/ui";
+import { BranchDropdown } from "./BranchDropdown";
 import { KIND_COLOR } from "./changeRows";
 import { buildTree, visibleRows, type TreeNode } from "./fileTree";
 import { useChanges, useFiles } from "./useGit";
@@ -16,27 +19,46 @@ import { useChanges, useFiles } from "./useGit";
 /** Files shown for a filter: more would be slow to draw, and no help. */
 const MAX_MATCHES = 300;
 
-/** The Files tab of the right panel: the repository tree; a file opens in the editor. */
+/** The Files tab of the right panel: the tree of the folder's branch, or of another one that is
+ *  picked; a file opens in the center. */
 export function FilesPanel({ scope }: { scope: Scope }) {
-  const files = useFiles(scope);
+  const status = useChanges(scope).data;
+  const [picked, setPicked] = useState<string | null>(null);
+  /** The branch to read from git; `null` for the files on disk. */
+  const otherBranch = picked === status?.branch ? null : picked;
+  const files = useFiles(scope, otherBranch);
   const [filter, setFilter] = useState("");
   // Kept here and not in the tree, which goes while the filter is in use.
   const [openFolders, setOpenFolders] = useState<ReadonlySet<string>>(new Set());
   const query = filter.trim().toLowerCase();
+  const center = useCenter(otherBranch);
 
   return (
-    <section aria-label={t("Files")} className="flex h-full min-h-0 flex-col overflow-y-auto pt-1 pb-4">
-      <div className="flex flex-col gap-2">
-        <FileFilter value={filter} onChange={setFilter} />
+    <section aria-label={t("Files")} className="flex h-full min-h-0 flex-col gap-2 pt-1">
+      {status && (
+        <div className="flex min-w-0 text-xs text-muted-foreground">
+          <BranchDropdown
+            projectId={scope.projectId}
+            branch={otherBranch ?? status.branch ?? t("No branch")}
+            label={t("Show the files of")}
+            title={t("Show the files of another branch")}
+            onPick={setPicked}
+          />
+        </div>
+      )}
+      <FileFilter value={filter} onChange={setFilter} />
+      <div className="min-h-0 flex-1 overflow-y-auto pb-4">
         {files.isLoading && <p className="m-1.5 text-sm text-muted-foreground">{t("Loading files…")}</p>}
+        <ErrorMessage error={files.error} className="m-1.5" />
         {query ? (
-          <FoundFiles files={files.data} query={query} />
+          <FoundFiles files={files.data} query={query} center={center} />
         ) : (
           <FileTree
-            scope={scope}
             files={files.data}
+            changes={otherBranch ? undefined : status?.changes}
             openFolders={openFolders}
             onToggle={(path) => setOpenFolders((open) => toggled(open, path))}
+            center={center}
           />
         )}
       </div>
@@ -59,8 +81,7 @@ function FileFilter({ value, onChange }: { value: string; onChange: (value: stri
   );
 }
 
-function FoundFiles({ files = [], query }: { files?: string[]; query: string }) {
-  const { selected, openInEditor } = useEditor();
+function FoundFiles({ files = [], query, center }: { files?: string[]; query: string; center: Center }) {
   const matches = files.filter((path) => path.toLowerCase().includes(query)).slice(0, MAX_MATCHES);
   return (
     <>
@@ -72,8 +93,8 @@ function FoundFiles({ files = [], query }: { files?: string[]; query: string }) 
               key={path}
               type="button"
               role="treeitem"
-              aria-selected={selected === path}
-              onClick={() => openInEditor(path)}
+              aria-selected={center.selected === path}
+              onClick={() => center.open(path)}
               className="flex h-7 items-center gap-1.5 rounded-sm px-2 text-left text-sm text-foreground-dim hover:bg-hover"
             >
               <File size={ICON.sm} className="shrink-0 text-muted-foreground" />
@@ -89,18 +110,19 @@ function FoundFiles({ files = [], query }: { files?: string[]; query: string }) 
 }
 
 function FileTree({
-  scope,
   files,
+  changes,
   openFolders,
   onToggle,
+  center,
 }: {
-  scope: Scope;
   files?: string[];
+  /** What git says of the files, when they are the ones on disk. */
+  changes?: FileChange[];
   openFolders: ReadonlySet<string>;
   onToggle: (path: string) => void;
+  center: Center;
 }) {
-  const { selected, openInEditor } = useEditor();
-  const changes = useChanges(scope).data?.changes;
   const changeByPath = useMemo(() => new Map(changes?.map((change) => [change.path, change])), [changes]);
   const tree = useMemo(() => buildTree(files ?? []), [files]);
   const isOpen = (path: string) => openFolders.has(path);
@@ -113,9 +135,9 @@ function FileTree({
               node={node}
               depth={depth}
               expanded={isOpen(node.path)}
-              selected={selected === node.path}
+              selected={center.selected === node.path}
               changeKind={changeByPath.get(node.path)?.kind}
-              onClick={() => (node.children ? onToggle(node.path) : openInEditor(node.path))}
+              onClick={() => (node.children ? onToggle(node.path) : center.open(node.path))}
             />
           </Row>
         ))}
@@ -181,8 +203,18 @@ function FileList({ children }: { children: ReactNode }) {
 }
 
 /** The file open in the center view, and how to open another there. */
-function useEditor() {
-  const selected = useUi((ui) => ui.file?.path);
+interface Center {
+  selected?: string;
+  open: (path: string) => void;
+}
+
+/** With `branch`, for the files of that branch; else, for the ones on disk. */
+function useCenter(branch: string | null): Center {
+  const file = useUi((ui) => ui.file);
   const openFile = useUi((ui) => ui.openFile);
-  return { selected, openInEditor: (path: string) => openFile(path, "edit") };
+  const openBranchFile = useUi((ui) => ui.openBranchFile);
+  return {
+    selected: (file?.branch ?? null) === branch ? file?.path : undefined,
+    open: (path) => (branch ? openBranchFile(path, branch) : openFile(path, "edit")),
+  };
 }

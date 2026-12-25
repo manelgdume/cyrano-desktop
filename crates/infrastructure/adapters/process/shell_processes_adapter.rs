@@ -1,82 +1,68 @@
-use crate::clients::process::ProcessCommand;
+use crate::clients::process::ShellProcess;
 use async_trait::async_trait;
 use cyrano_domain::entities::ProcessOutput;
-use cyrano_domain::exceptions::{ProcessError, ProcessResult};
+use cyrano_domain::exceptions::ProcessResult;
 use cyrano_domain::ports::{RunProcess, RunProcessInput};
-use std::process::Stdio;
+use futures::future::join;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt};
-use tokio::process::Command;
 
-/// Commands run by the shell: PowerShell on Windows, `$SHELL -lc` elsewhere.
+/// Shell commands that are waited for.
 #[derive(Default)]
 pub struct ShellProcessesAdapter;
+
+/// The start of what a command prints, as it is read.
+type Captured = Arc<Mutex<Vec<u8>>>;
 
 impl ShellProcessesAdapter {
     /// The most kept of each output.
     const MAX_CAPTURE: usize = 1024 * 1024;
+    /// How long the output may go on once the command has ended: a program it left running keeps
+    /// it open.
+    const LAST_OUTPUT: Duration = Duration::from_secs(2);
 
     pub fn new() -> Self {
         Self
     }
 
-    #[cfg(windows)]
-    fn shell(command: &str) -> Command {
-        let mut shell = ProcessCommand::create("powershell.exe");
-        shell.args(["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", command]);
-        shell
-    }
-
-    #[cfg(not(windows))]
-    fn shell(command: &str) -> Command {
-        let program = std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into());
-        let mut shell = ProcessCommand::create(&program);
-        shell.args(["-lc", command]);
-        shell
-    }
-
     /// Reads to the end, so the command never waits for us, and keeps the start.
-    async fn read_capped(mut reader: impl AsyncRead + Unpin) -> String {
-        let mut captured = Vec::new();
+    async fn capture(mut reader: impl AsyncRead + Unpin, captured: Captured) {
         let mut chunk = [0u8; 8192];
         while let Ok(read @ 1..) = reader.read(&mut chunk).await {
+            let mut captured = captured.lock().unwrap();
             let room = Self::MAX_CAPTURE - captured.len();
             captured.extend_from_slice(&chunk[..read.min(room)]);
         }
-        String::from_utf8_lossy(&captured).into_owned()
+    }
+
+    fn text(captured: &Captured) -> String {
+        String::from_utf8_lossy(&captured.lock().unwrap()).into_owned()
     }
 }
 
 #[async_trait]
 impl RunProcess for ShellProcessesAdapter {
     async fn execute<'a>(&self, input: RunProcessInput<'a>) -> ProcessResult<ProcessOutput> {
-        let mut child = Self::shell(input.command)
-            .current_dir(input.cwd)
-            .envs(
-                input
-                    .env
-                    .iter()
-                    .map(|(name, value)| (name.as_str(), value.as_str())),
-            )
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|error| ProcessError::failed(format!("could not start the shell: {error}")))?;
-        let stdout = tokio::spawn(Self::read_capped(child.stdout.take().expect("piped")));
-        let stderr = tokio::spawn(Self::read_capped(child.stderr.take().expect("piped")));
-
+        let mut process = ShellProcess::start(input.command, input.cwd, input.env)?;
+        let (stdout, stderr) = (Captured::default(), Captured::default());
+        let (stdout_pipe, stderr_pipe) = process.take_output();
+        let reading = join(
+            tokio::spawn(Self::capture(stdout_pipe, stdout.clone())),
+            tokio::spawn(Self::capture(stderr_pipe, stderr.clone())),
+        );
         let timeout = Duration::from_millis(input.timeout_ms);
-        let (exit_code, timed_out) = match tokio::time::timeout(timeout, child.wait()).await {
-            Ok(status) => (status.map_err(ProcessError::failed)?.code(), false),
+        let (exit_code, timed_out) = match tokio::time::timeout(timeout, process.wait()).await {
+            Ok(code) => (code?, false),
             Err(_) => {
-                let _ = child.kill().await;
+                drop(process);
                 (None, true)
             }
         };
+        let _ = tokio::time::timeout(Self::LAST_OUTPUT, reading).await;
         Ok(ProcessOutput {
-            stdout: stdout.await.unwrap_or_default(),
-            stderr: stderr.await.unwrap_or_default(),
+            stdout: Self::text(&stdout),
+            stderr: Self::text(&stderr),
             exit_code,
             timed_out,
         })

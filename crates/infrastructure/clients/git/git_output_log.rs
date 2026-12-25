@@ -65,8 +65,8 @@ impl GitOutputLog {
         let subcommand = words.next();
         match command {
             Some(
-                "status" | "diff" | "show" | "log" | "rev-parse" | "for-each-ref" | "symbolic-ref" | "config"
-                | "update-ref",
+                "status" | "diff" | "show" | "log" | "ls-tree" | "rev-parse" | "for-each-ref"
+                | "symbolic-ref" | "config" | "update-ref",
             )
             | None => true,
             Some("remote") => subcommand.is_none(),

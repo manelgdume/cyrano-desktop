@@ -1,6 +1,7 @@
 use super::*;
 use crate::entities::{
-    Message, MessageId, PluginId, Project, ProjectId, PromptAttachments, SessionId, Skill, ToolSpec,
+    InstructionsFile, Message, MessageId, PluginId, Project, ProjectId, PromptAttachments, SessionId, Skill,
+    ToolSpec,
 };
 use crate::value_objects::{AgentMode, AgentRole, Effort, ModelRef, PermissionMode, Role, SkillUse};
 use serde_json::Value;
@@ -37,6 +38,7 @@ fn request(project: &Project) -> BuildPromptServiceRequest<'_> {
         permission_mode: PermissionMode::NeverAsk,
         agent_mode: AgentMode::Agent,
         role: AgentRole::Main,
+        instructions: &[],
         skills: &[],
         history: vec![],
         attachments: PromptAttachments::default(),
@@ -196,4 +198,24 @@ fn a_subagent_is_told_it_is_one_even_with_a_prompt_of_the_users() {
         assert!(system.starts_with("Be brief."), "{role:?}");
         assert_eq!(system.contains("You are a subagent"), told, "{role:?}");
     }
+}
+
+/// Even when the user wrote the prompt of the mode.
+#[test]
+fn what_the_project_says_goes_after_the_prompt_and_before_what_a_subagent_has_to_know() {
+    let instructions = [InstructionsFile {
+        name: "AGENTS.md".into(),
+        content: "Use pnpm.".into(),
+    }];
+
+    let system = system_prompt(BuildPromptServiceRequest {
+        instructions: &instructions,
+        role: AgentRole::Subagent,
+        custom_prompt: Some("Be brief."),
+        ..request(&project())
+    });
+
+    let at = |text: &str| system.find(text).unwrap_or_else(|| panic!("{text}: {system}"));
+    assert_eq!(at("Be brief."), 0);
+    assert!(at("<instructions file=\"AGENTS.md\">\nUse pnpm.\n") < at("## You are a subagent"));
 }

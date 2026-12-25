@@ -1,6 +1,6 @@
 //! Builds the request the agent sends each turn.
 
-use crate::entities::{LlmRequest, Skill};
+use crate::entities::{InstructionsFile, LlmRequest, Skill};
 use crate::request::BuildPromptServiceRequest;
 use crate::response::BuildPromptServiceResponse;
 use crate::value_objects::{PromptVariable, SkillUse};
@@ -30,8 +30,8 @@ impl BuildPromptService {
     }
 
     /// The mode's prompt (the user's, or the default) with its variables filled in. Skills go
-    /// where `{{skills}}` is, or at the end. What a subagent has to know goes last, whatever the
-    /// user wrote.
+    /// where `{{skills}}` is, or at the end. Then what the project says, and last what a subagent
+    /// has to know, whatever the user wrote.
     fn system(input: &BuildPromptServiceRequest<'_>) -> String {
         let template = input
             .custom_prompt
@@ -55,10 +55,30 @@ impl BuildPromptService {
             };
             prompt = prompt.replace(&variable.placeholder(), &value);
         }
+        prompt.push_str(&Self::instructions_section(input.instructions));
         match input.role.prompt_instructions() {
             Some(instructions) => format!("{prompt}\n\n{instructions}"),
             None => prompt,
         }
+    }
+
+    fn instructions_section(files: &[InstructionsFile]) -> String {
+        if files.is_empty() {
+            return String::new();
+        }
+        let mut section = String::from(
+            "\n\n## Project instructions\n\
+             The project gives these to the agents that work in it. Follow them, unless the user asks \
+             for something else. A folder may have an `AGENTS.md` or `CLAUDE.md` of its own: read it \
+             before you change files there.",
+        );
+        for file in files {
+            section.push_str(&format!(
+                "\n\n<instructions file=\"{}\">\n{}\n</instructions>",
+                file.name, file.content
+            ));
+        }
+        section
     }
 
     /// Those for every prompt, whole; of the others, what they are for.

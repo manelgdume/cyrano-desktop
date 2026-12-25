@@ -45,6 +45,7 @@ fn a_tool_result_names_its_tool() {
         tool_use_id: "c1".into(),
         content: "text".into(),
         is_error: false,
+        attachments: vec![],
     };
     let history = [
         TestConversation::message(Role::User, vec![TestConversation::text("hi")]),

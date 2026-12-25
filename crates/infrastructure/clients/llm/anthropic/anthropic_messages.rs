@@ -92,6 +92,7 @@ impl AnthropicMessages {
                 tool_use_id,
                 content,
                 is_error,
+                ..
             } => Some(
                 BetaToolResultBlockParam::new(tool_use_id.clone())
                     .content(content.clone())

@@ -1,13 +1,13 @@
 use crate::request::{
     AuthorizeToolCallServiceRequest, ExecuteToolServiceRequest, GetToolKindServiceRequest,
-    RunToolCallsServiceRequest,
+    RunToolCallsServiceRequest, StoreAttachmentsServiceRequest,
 };
 use crate::response::RunToolCallsServiceResponse;
 #[cfg_attr(test, mockall_double::double)]
-use crate::services::{AuthorizeToolCallService, ExecuteToolService};
+use crate::services::{AuthorizeToolCallService, ExecuteToolService, StoreAttachmentsService};
 use crate::services::{GetToolKindService, ToolContext};
 use cyrano_domain::entities::{
-    AgentRun, Message, MessageId, PermissionRule, ToolCall, ToolCallId, ToolOutcome,
+    AgentRun, Message, MessageId, PermissionRule, SessionId, ToolCall, ToolCallId, ToolOutcome,
 };
 use cyrano_domain::ports::{CurrentTime, EmitEvent, GenerateId, WaitAgentStopped};
 use cyrano_domain::repositories::{MessageRepository, PermissionRuleRepository, ToolCallRepository};
@@ -26,6 +26,7 @@ pub struct RunToolCallsServiceDeps {
     pub messages: Arc<dyn MessageRepository>,
     pub authorize: Arc<AuthorizeToolCallService>,
     pub executor: Arc<ExecuteToolService>,
+    pub store_attachments: Arc<StoreAttachmentsService>,
     pub wait_stopped: Arc<dyn WaitAgentStopped>,
     pub events: Arc<dyn EmitEvent>,
     pub ids: Arc<dyn GenerateId>,
@@ -95,12 +96,8 @@ impl RunToolCallsService {
                 self.run_group(run, context, &mut rules, group).await?
             };
             for (call, outcome) in group.iter().zip(outcomes) {
-                results.push(Block::ToolResult {
-                    tool_use_id: call.id.to_string(),
-                    content: outcome.content,
-                    is_error: outcome.is_error,
-                });
                 turn_end = outcome.ends_turn.or(turn_end);
+                results.push(self.result(context.session.id, call.id, outcome).await);
             }
         }
         let results = Message {
@@ -149,6 +146,28 @@ impl RunToolCallsService {
             .collect()
             .await;
         outcomes.into_iter().collect()
+    }
+
+    /// What goes back to the conversation. A picture that can't be kept leaves a note.
+    async fn result(&self, session_id: SessionId, tool_use_id: &str, outcome: ToolOutcome) -> Block {
+        let mut content = outcome.content;
+        let mut attachments = Vec::new();
+        for image in outcome.images {
+            let request = StoreAttachmentsServiceRequest {
+                session_id,
+                files: vec![image],
+            };
+            match self.deps.store_attachments.execute(request).await {
+                Ok(stored) => attachments.extend(stored.attachments),
+                Err(error) => content.push_str(&format!("\n[Image left out: {error}]")),
+            }
+        }
+        Block::ToolResult {
+            tool_use_id: tool_use_id.into(),
+            content,
+            is_error: outcome.is_error,
+            attachments,
+        }
     }
 
     /// Runs the call if it may, and records how it ended.

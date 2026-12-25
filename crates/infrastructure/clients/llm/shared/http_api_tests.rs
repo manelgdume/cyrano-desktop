@@ -1,4 +1,5 @@
 use super::*;
+use crate::clients::test_server::TestServer;
 use serde_json::json;
 
 fn check(event: Value) -> ProviderResult<()> {
@@ -22,8 +23,26 @@ fn an_event_with_an_error_fails_the_stream() {
     ] {
         let error = check(event.clone()).unwrap_err();
         assert!(
-            matches!(&error, ProviderError::RequestFailed(said) if said.contains(reason)),
+            matches!(&error, ProviderError::Temporary { reason: said, .. } if said.contains(reason)),
             "{event}: {error}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_request_that_waiting_may_solve_is_told_apart() {
+    let busy = TestServer::start(|_| (503, r#"{"error": {"message": "overloaded"}}"#.into())).await;
+    for (url, reason) in [
+        (busy.url.as_str(), "overloaded"),
+        ("http://127.0.0.1:1", "Test: "),
+    ] {
+        let api = HttpApi::new("Test", url, Auth::None).unwrap();
+
+        let error = api.post_stream("/chat", &json!({})).await.unwrap_err();
+
+        assert!(
+            matches!(&error, ProviderError::Temporary { reason: said, .. } if said.contains(reason)),
+            "{error}"
         );
     }
 }

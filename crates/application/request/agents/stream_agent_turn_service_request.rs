@@ -1,5 +1,5 @@
 use cyrano_domain::entities::{AgentRunId, LlmRequest, SessionId};
-use cyrano_domain::value_objects::ModelRef;
+use cyrano_domain::value_objects::{ModelRef, ReplyUse};
 
 /// What [`StreamAgentTurnService`](crate::services::StreamAgentTurnService) takes.
 pub struct StreamAgentTurnServiceRequest<'a> {
@@ -8,5 +8,6 @@ pub struct StreamAgentTurnServiceRequest<'a> {
     pub billed_session_id: SessionId,
     pub run_id: AgentRunId,
     pub model: &'a ModelRef,
+    pub reply_use: ReplyUse,
     pub request: LlmRequest,
 }

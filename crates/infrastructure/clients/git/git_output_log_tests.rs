@@ -11,6 +11,7 @@ fn keeps_what_changes_something_only() {
 
     for args in [
         &["status"][..],
+        &["ls-tree", "main"],
         &["-c", "core.quotePath=false", "stash", "show"],
         &["remote"],
         &["commit", "-m", "two words"],

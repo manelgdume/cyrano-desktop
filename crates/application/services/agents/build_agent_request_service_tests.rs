@@ -1,8 +1,14 @@
 use super::*;
-use crate::response::{ListToolSpecsServiceResponse, LoadPromptAttachmentsServiceResponse};
-use crate::services::{MockListToolSpecsService, MockLoadPromptAttachmentsService};
+use crate::response::{
+    ListToolSpecsServiceResponse, LoadPromptAttachmentsServiceResponse,
+    ReadProjectInstructionsServiceResponse,
+};
+use crate::services::{
+    MockListToolSpecsService, MockLoadPromptAttachmentsService, MockReadProjectInstructionsService,
+};
 use cyrano_domain::entities::{
-    Attachment, AttachmentId, LlmRequest, MessageId, PluginId, Project, ProjectId, Settings, Skill,
+    Attachment, AttachmentId, InstructionsFile, LlmRequest, MessageId, PluginId, Project, ProjectId,
+    Settings, Skill,
 };
 use cyrano_domain::exceptions::StorageError;
 use cyrano_domain::ports::MockListSkills;
@@ -26,11 +32,12 @@ struct Mocks {
     messages: MockMessageRepository,
     tool_specs: MockListToolSpecsService,
     load_attachments: MockLoadPromptAttachmentsService,
+    instructions: MockReadProjectInstructionsService,
     skills: MockListSkills,
 }
 
 impl Mocks {
-    /// With these settings and conversation, one skill, one tool and one file.
+    /// With these settings and conversation, one skill, one tool, one file and an `AGENTS.md`.
     fn with(settings: Settings, history: Vec<Message>) -> Self {
         let mut mocks = Self::default();
         mocks.settings.expect_get().times(1).return_once(|| Ok(settings));
@@ -41,6 +48,16 @@ impl Mocks {
             .times(1)
             .return_once(|_| Ok(history));
         mocks.skills.expect_execute().returning(|| vec![skill()]);
+        mocks
+            .instructions
+            .expect_execute()
+            .withf(|request| request.workdir == "/wt/a")
+            .returning(|_| ReadProjectInstructionsServiceResponse {
+                files: vec![InstructionsFile {
+                    name: "AGENTS.md".into(),
+                    content: "Use pnpm.".into(),
+                }],
+            });
         mocks
             .tool_specs
             .expect_execute()
@@ -60,6 +77,7 @@ impl Mocks {
             messages: Arc::new(self.messages),
             tool_specs: Arc::new(self.tool_specs),
             load_attachments: Arc::new(self.load_attachments),
+            instructions: Arc::new(self.instructions),
             skills: Arc::new(self.skills),
         });
         let request = BuildAgentRequestServiceRequest {
@@ -165,6 +183,11 @@ async fn it_has_all_that_the_model_needs_for_its_next_reply() {
 
     let request = mocks.build(&planning, OPUS).await;
 
+    let mut request = request.unwrap();
+    let project_says = request
+        .system
+        .split_off(request.system.find("\n\n## Project").unwrap());
+    assert!(project_says.contains("Use pnpm."), "{project_says}");
     let expected = LlmRequest {
         model,
         system: "Plan app on agent/fix in /wt/a.\n\n## Skill: Tests\nAlways test.".into(),
@@ -176,7 +199,7 @@ async fn it_has_all_that_the_model_needs_for_its_next_reply() {
         fast: false,
         compact_at: None,
     };
-    assert_eq!(request, Ok(expected));
+    assert_eq!(request, expected);
 }
 
 #[tokio::test]

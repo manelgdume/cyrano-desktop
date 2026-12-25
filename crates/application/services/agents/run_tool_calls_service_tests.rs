@@ -1,13 +1,18 @@
 use super::*;
-use crate::response::{AuthorizeToolCallServiceResponse, ExecuteToolServiceResponse};
-use crate::services::{MockAuthorizeToolCallService, MockExecuteToolService};
-use cyrano_domain::entities::{AgentRunId, PermissionRuleId, Project, ProjectId, Session, SessionId};
-use cyrano_domain::exceptions::StorageError;
+use crate::response::{
+    AuthorizeToolCallServiceResponse, ExecuteToolServiceResponse, StoreAttachmentsServiceResponse,
+};
+use crate::services::{MockAuthorizeToolCallService, MockExecuteToolService, MockStoreAttachmentsService};
+use cyrano_domain::entities::{
+    AgentRunId, Attachment, AttachmentId, NewAttachment, PermissionRuleId, Project, ProjectId, Session,
+    SessionId,
+};
+use cyrano_domain::exceptions::{SessionError, StorageError};
 use cyrano_domain::ports::{MockCurrentTime, MockEmitEvent, MockGenerateId, MockWaitAgentStopped};
 use cyrano_domain::repositories::{
     MockMessageRepository, MockPermissionRuleRepository, MockToolCallRepository,
 };
-use cyrano_domain::value_objects::ToolKind;
+use cyrano_domain::value_objects::{AttachmentFormat, ToolKind};
 use cyrano_shared::errors::ErrorKind;
 use mockall::predicate::eq;
 use mockall::Sequence;
@@ -35,6 +40,7 @@ struct Mocks {
     messages: MockMessageRepository,
     authorize: MockAuthorizeToolCallService,
     executor: MockExecuteToolService,
+    store_attachments: MockStoreAttachmentsService,
     wait_stopped: MockWaitAgentStopped,
     events: MockEmitEvent,
     ids: MockGenerateId,
@@ -108,6 +114,7 @@ impl Mocks {
             messages: Arc::new(self.messages),
             authorize: Arc::new(self.authorize),
             executor: Arc::new(self.executor),
+            store_attachments: Arc::new(self.store_attachments),
             wait_stopped: Arc::new(self.wait_stopped),
             events: Arc::new(self.events),
             ids: Arc::new(self.ids),
@@ -170,6 +177,7 @@ fn result(id: &str, content: &str, is_error: bool) -> Block {
         tool_use_id: id.into(),
         content: content.into(),
         is_error,
+        attachments: vec![],
     }
 }
 
@@ -566,4 +574,54 @@ async fn stop_waits_for_the_subagent_to_stop() {
     let turn_end = mocks.run(&[subagent("edit"), make()]).await;
 
     assert_eq!(turn_end, Ok(Some(TurnEnd::Stopped)));
+}
+
+fn refused(name: &str) -> SessionError {
+    SessionError::UnsupportedAttachment(name.into())
+}
+
+#[tokio::test]
+async fn the_pictures_of_a_tool_are_kept_and_one_that_can_not_be_leaves_a_note() {
+    let image = |name: &str| NewAttachment {
+        name: name.into(),
+        data: vec![1],
+    };
+    let shown = Attachment {
+        id: AttachmentId(Uuid::nil()),
+        name: "a.png".into(),
+        format: AttachmentFormat::Png,
+        size: 1,
+    };
+    let mut mocks = Mocks::at_work();
+    mocks.expect_authorized("0", Authorization::Allowed);
+    mocks.tool_calls.expect_save().returning(|_| Ok(()));
+    let outcome = ToolOutcome {
+        images: vec![image("a.png"), image("b.png")],
+        ..ToolOutcome::ok("two", Value::Null)
+    };
+    mocks.expect_run("read_file", outcome);
+    let stored = shown.clone();
+    mocks
+        .store_attachments
+        .expect_execute()
+        .times(2)
+        .returning(move |request| {
+            assert_eq!(request.session_id, SESSION);
+            match request.files[0].name.as_str() {
+                "a.png" => Ok(StoreAttachmentsServiceResponse {
+                    attachments: vec![stored.clone()],
+                }),
+                name => Err(refused(name).into()),
+            }
+        });
+    mocks.expect_results(vec![Block::ToolResult {
+        tool_use_id: "0".into(),
+        content: format!("two\n[Image left out: {}]", refused("b.png")),
+        is_error: false,
+        attachments: vec![shown],
+    }]);
+
+    let turn_end = mocks.run(&[("read_file", json!({"path": "a.png"}))]).await;
+
+    assert_eq!(turn_end, Ok(None));
 }

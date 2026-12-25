@@ -48,11 +48,11 @@ impl<'a> OpenAiResponsesReply<'a> {
             "response.completed" | "response.incomplete" => self.finished = Some(event.response.0),
             "response.failed" => {
                 let message = event.response.error.message.as_deref();
-                return Err(self.api.failure(message.unwrap_or("the response failed")));
+                return Err(self.api.broken_reply(message.unwrap_or("the response failed")));
             }
             "error" => {
                 let message = event.message.as_deref();
-                return Err(self.api.failure(message.unwrap_or("stream error")));
+                return Err(self.api.broken_reply(message.unwrap_or("stream error")));
             }
             _ => {}
         }
@@ -93,9 +93,10 @@ impl<'a> OpenAiResponsesReply<'a> {
 
     /// The turn, from the response's own output or, when it lists none, the items streamed.
     pub(super) fn finish(self, provider: &str) -> ProviderResult<LlmTurn> {
-        let response = self
-            .finished
-            .ok_or_else(|| self.api.failure("the stream ended before the response finished"))?;
+        let response = self.finished.ok_or_else(|| {
+            self.api
+                .broken_reply("the stream ended before the response finished")
+        })?;
         let output = match response.output.as_array() {
             Some(items) if !items.is_empty() => items.clone(),
             _ => self.items.into_values().collect(),

@@ -1,13 +1,14 @@
 use super::*;
 use cyrano_domain::entities::{
-    DirEntry, GrepMatch, PluginId, ProcessOutput, ProjectId, Session, SessionId, Skill, ToolCallId,
-    ToolInvocation, ToolOutcome,
+    CommandOutput, DirEntry, GrepMatch, PluginId, ProcessOutput, ProjectId, Session, SessionId, Skill,
+    ToolCallId, ToolInvocation, ToolOutcome,
 };
 use cyrano_domain::ports::{
     MockFileExists, MockGlobFiles, MockGrepFiles, MockListDirectory, MockListSkills, MockLocateSkillFiles,
-    MockReadFile, MockReadSkillFile, MockRunProcess, MockRunSubagent, MockWriteFile,
+    MockReadBinaryFile, MockReadCommandOutput, MockReadFile, MockReadSkillFile, MockRunProcess,
+    MockRunSubagent, MockStartCommand, MockStopCommand, MockWriteFile,
 };
-use cyrano_domain::value_objects::{AgentRunEnd, SkillUse, SubagentReport, TurnEnd};
+use cyrano_domain::value_objects::{AgentRunEnd, CommandState, SkillUse, SubagentReport, TurnEnd};
 use serde_json::{json, Value};
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -22,6 +23,8 @@ struct Mocks {
     glob: MockGlobFiles,
     grep: MockGrepFiles,
     run_process: MockRunProcess,
+    read_command_output: MockReadCommandOutput,
+    stop_command: MockStopCommand,
     run_subagent: MockRunSubagent,
     skills: MockListSkills,
 }
@@ -48,12 +51,16 @@ impl Mocks {
     fn factory(self) -> ToolFactory {
         ToolFactory::new(ToolFactoryDeps {
             read_file: Arc::new(self.read_file),
+            read_binary_file: Arc::new(MockReadBinaryFile::default()),
             write_file: Arc::new(self.write_file),
             file_exists: Arc::new(self.file_exists),
             list_directory: Arc::new(self.list_directory),
             glob: Arc::new(self.glob),
             grep: Arc::new(self.grep),
             run_process: Arc::new(self.run_process),
+            start_command: Arc::new(MockStartCommand::default()),
+            read_command_output: Arc::new(self.read_command_output),
+            stop_command: Arc::new(self.stop_command),
             run_subagent: Arc::new(self.run_subagent),
             skills: Arc::new(self.skills),
             read_skill_file: Arc::new(MockReadSkillFile::default()),
@@ -197,6 +204,52 @@ async fn bash_runs_a_command() {
     let outcome = mocks.run("bash", json!({"command": "make"})).await;
 
     assert!(outcome.content.contains("built"), "{}", outcome.content);
+}
+
+fn command_output() -> CommandOutput {
+    CommandOutput {
+        command: "pnpm dev".into(),
+        text: "ready".into(),
+        is_cut: false,
+        state: CommandState::Running,
+    }
+}
+
+#[tokio::test]
+async fn read_command_output_reads_what_a_command_said() {
+    let mut mocks = Mocks::default();
+    mocks
+        .read_command_output
+        .expect_execute()
+        .times(1)
+        .returning(|_| Ok(command_output()));
+
+    let outcome = mocks.run("read_command_output", json!({"command_id": 1})).await;
+
+    assert!(outcome.content.contains("ready"), "{}", outcome.content);
+}
+
+#[tokio::test]
+async fn stop_command_stops_a_command() {
+    let mut mocks = Mocks::default();
+    mocks
+        .stop_command
+        .expect_execute()
+        .times(1)
+        .returning(|_| Ok(command_output()));
+
+    let outcome = mocks.run("stop_command", json!({"command_id": 1})).await;
+
+    assert!(!outcome.is_error, "{}", outcome.content);
+}
+
+#[tokio::test]
+async fn update_tasks_shows_the_tasks() {
+    let tasks = json!({"tasks": [{"content": "Fix it", "status": "done"}]});
+
+    let outcome = Mocks::default().run("update_tasks", tasks.clone()).await;
+
+    assert_eq!(outcome.meta, tasks);
 }
 
 #[tokio::test]

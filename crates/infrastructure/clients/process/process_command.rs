@@ -7,7 +7,7 @@ pub(crate) struct ProcessCommand;
 impl ProcessCommand {
     /// Windows' `CREATE_NO_WINDOW`: no console window flashes up.
     #[cfg(windows)]
-    const NO_WINDOW: u32 = 0x0800_0000;
+    pub(super) const NO_WINDOW: u32 = 0x0800_0000;
 
     /// Runs without a window of its own, and not beyond whoever waits for it.
     pub(crate) fn create(program: &str) -> Command {

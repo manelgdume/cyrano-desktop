@@ -10,17 +10,23 @@ pub enum BuiltinTool {
     EditFile,
     WriteFile,
     Bash,
+    /// Reads what a background command printed.
+    ReadCommandOutput,
+    /// Ends a background command.
+    StopCommand,
     /// Shows a plan to the user (plan mode).
     PresentPlan,
     /// Gives a task to a subagent and brings back its report.
     SpawnAgent,
     /// Reads a skill, or one of its files.
     UseSkill,
+    /// Tells the user the steps of the work and where it is.
+    UpdateTasks,
 }
 
 impl BuiltinTool {
     /// Every tool, in the order the model sees them.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 13] = [
         Self::ReadFile,
         Self::ListDir,
         Self::Glob,
@@ -28,9 +34,12 @@ impl BuiltinTool {
         Self::EditFile,
         Self::WriteFile,
         Self::Bash,
+        Self::ReadCommandOutput,
+        Self::StopCommand,
         Self::PresentPlan,
         Self::SpawnAgent,
         Self::UseSkill,
+        Self::UpdateTasks,
     ];
 
     /// Name the model calls it by; also what permission rules and hook matchers are stored with.
@@ -43,9 +52,12 @@ impl BuiltinTool {
             Self::EditFile => "edit_file",
             Self::WriteFile => "write_file",
             Self::Bash => "bash",
+            Self::ReadCommandOutput => "read_command_output",
+            Self::StopCommand => "stop_command",
             Self::PresentPlan => "present_plan",
             Self::SpawnAgent => "spawn_agent",
             Self::UseSkill => "use_skill",
+            Self::UpdateTasks => "update_tasks",
         }
     }
 
@@ -61,9 +73,11 @@ impl BuiltinTool {
             Self::EditFile => ToolKind::Edit,
             Self::WriteFile => ToolKind::Write,
             Self::Bash => ToolKind::Bash,
+            Self::ReadCommandOutput | Self::StopCommand => ToolKind::Command,
             Self::PresentPlan => ToolKind::Plan,
             Self::SpawnAgent => ToolKind::Agent,
             Self::UseSkill => ToolKind::Skill,
+            Self::UpdateTasks => ToolKind::Tasks,
         }
     }
 }

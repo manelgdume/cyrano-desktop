@@ -45,6 +45,7 @@ async fn lists_every_page_of_tools_and_calls_one_over_http() {
     let expected = McpCallResult {
         content: "add".into(),
         is_error: true,
+        images: vec![],
     };
     assert_eq!(result, expected);
 }

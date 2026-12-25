@@ -38,6 +38,24 @@ impl Message {
         })
     }
 
+    /// What the conversation up to this message says in short, when this is where it was compacted.
+    pub fn summary(&self) -> Option<&str> {
+        self.blocks.iter().find_map(|block| match block {
+            Block::Compaction { summary } => Some(summary.as_str()),
+            _ => None,
+        })
+    }
+
+    /// Every file in it: those the user added, and the pictures the agent's tools gave.
+    pub fn files(&self) -> impl Iterator<Item = &Attachment> {
+        self.blocks.iter().flat_map(|block| match block {
+            Block::Attachment { attachment } => std::slice::from_ref(attachment),
+            Block::ToolResult { attachments, .. } => attachments,
+            _ => &[],
+        })
+    }
+
+    /// The files the user added.
     pub fn attachments(&self) -> impl Iterator<Item = &Attachment> {
         self.blocks.iter().filter_map(|block| match block {
             Block::Attachment { attachment } => Some(attachment),
@@ -100,6 +118,7 @@ mod tests {
             tool_use_id: "t".into(),
             content: "done".into(),
             is_error: false,
+            attachments: vec![],
         };
 
         assert!(message(Role::User, text.clone()).is_user_turn());

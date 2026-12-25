@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
-import { Code2, FolderOpen, X } from "lucide-react";
+import { Code2, FolderOpen } from "lucide-react";
 import { t } from "@/app/i18n";
 import { keys, type Scope } from "@/app/queries/keys";
 import { DiffView, toHunks } from "@/components/diff-view";
@@ -12,7 +12,8 @@ import { ICON } from "@/lib/icons";
 import { isSaveKey } from "@/lib/keyboard";
 import { Swap } from "@/lib/motion";
 import { joinPath, toSlashes } from "@/lib/paths";
-import { useUi, type FileMode } from "@/stores/ui";
+import type { FileMode } from "@/stores/ui";
+import { FILE_TEXT, FileFrame, FileNote } from "./FileFrame";
 import { useAutosave, type Autosave } from "./useAutosave";
 import { useFileView, useGitActions } from "./useGit";
 
@@ -43,26 +44,26 @@ export function FileViewer({
   });
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <FileHeader scope={scope} path={path} />
-      <Swap id={mode} className="min-h-0 flex-1 overflow-auto bg-card">
+    <FileFrame
+      path={path}
+      actions={<FileLinks scope={scope} path={path} />}
+      status={editable ? describeSaving(editor) : file && countLines(file)}
+      branch={branch}
+    >
+      <Swap id={mode} className="h-full">
         {isLoading && <p className="m-4 text-muted-foreground">{t("Loading…")}</p>}
         <ErrorMessage error={error} className="m-4" />
-        {file?.binary && <Note>{t("Binary file: no preview.")}</Note>}
+        {file?.binary && <FileNote>{t("Binary file: no preview.")}</FileNote>}
         {isText && mode === "diff" && <FileDiff file={file} />}
-        {isDeleted && <Note>{t("The file was deleted in the working tree.")}</Note>}
+        {isDeleted && <FileNote>{t("The file was deleted in the working tree.")}</FileNote>}
         {editable && <FileEditor path={path} editor={editor} />}
       </Swap>
-      <div className="flex h-8.5 shrink-0 items-center justify-between gap-3 border-t border-border px-5 text-xs text-muted-foreground">
-        <span role="status">{editable ? describeSaving(editor) : file && countLines(file)}</span>
-        <span className="font-mono">{branch}</span>
-      </div>
-    </div>
+    </FileFrame>
   );
 }
 
-function FileHeader({ scope, path }: { scope: Scope; path: string }) {
-  const closeFile = useUi((ui) => ui.closeFile);
+/** Opens the file in the user's editor, or its folder. */
+function FileLinks({ scope, path }: { scope: Scope; path: string }) {
   const workdir = useQuery({
     queryKey: keys.workdir(scope),
     queryFn: () => commands.getWorkdirCommand(scope).then((response) => response.dir),
@@ -70,10 +71,7 @@ function FileHeader({ scope, path }: { scope: Scope; path: string }) {
   });
   const fullPath = workdir.data ? joinPath(workdir.data, path) : null;
   return (
-    <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border px-4">
-      <span className="min-w-0 flex-1 truncate font-mono text-xs text-foreground-dim" title={path}>
-        {path}
-      </span>
+    <>
       <Button
         variant="ghost"
         size="icon"
@@ -93,20 +91,13 @@ function FileHeader({ scope, path }: { scope: Scope; path: string }) {
       >
         <FolderOpen size={ICON.sm} />
       </Button>
-      <Button variant="ghost" size="icon" aria-label={t("Close file")} onClick={closeFile}>
-        <X size={ICON.sm} />
-      </Button>
-    </div>
+    </>
   );
-}
-
-function Note({ children }: { children: string }) {
-  return <p className="m-4 text-foreground-subtle">{children}</p>;
 }
 
 function FileDiff({ file }: { file: FileView }) {
   const hunks = [...toHunks(file.staged.hunks), ...toHunks(file.unstaged.hunks)];
-  if (hunks.length === 0) return <Note>{t("No changes in this file.")}</Note>;
+  if (hunks.length === 0) return <FileNote>{t("No changes in this file.")}</FileNote>;
   return <DiffView hunks={hunks} numbers />;
 }
 
@@ -128,7 +119,7 @@ function FileEditor({ path, editor }: { path: string; editor: Autosave }) {
           editor.flush();
         }
       }}
-      className="h-full px-5 py-3 font-mono leading-5.25 ligatures-none tab-4"
+      className={FILE_TEXT}
     />
   );
 }

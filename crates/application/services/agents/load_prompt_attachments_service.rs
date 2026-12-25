@@ -19,7 +19,7 @@ pub struct LoadPromptAttachmentsServiceDeps {
     pub models: Arc<ListAllModelsService>,
 }
 
-/// Reads the files of a conversation as its model takes them: pictures, PDFs and videos as
+/// Reads the files of a conversation, those of its tools too, as its model takes them: pictures, PDFs and videos as
 /// they are, documents as text. A file the model does not take (it was sent to another one)
 /// leaves a note, so the conversation can go on.
 pub struct LoadPromptAttachmentsService {
@@ -38,10 +38,7 @@ impl LoadPromptAttachmentsService {
     ) -> Result<LoadPromptAttachmentsServiceResponse, DomainError> {
         let LoadPromptAttachmentsServiceRequest { history, model } = request;
         let mut parts = HashMap::new();
-        if history
-            .iter()
-            .all(|message| message.attachments().next().is_none())
-        {
+        if history.iter().all(|message| message.files().next().is_none()) {
             return Ok(LoadPromptAttachmentsServiceResponse {
                 attachments: PromptAttachments(parts),
             });
@@ -49,7 +46,7 @@ impl LoadPromptAttachmentsService {
         let inputs = self.inputs_of(model).await?;
         for message in history {
             for attachment in message
-                .attachments()
+                .files()
                 .filter(|attachment| inputs.takes(attachment.format))
             {
                 let data = self

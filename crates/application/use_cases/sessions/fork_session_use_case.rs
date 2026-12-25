@@ -173,7 +173,7 @@ impl ForkSessionUseCase {
         fork: &Session,
         kept: &[Message],
     ) -> Result<(), DomainError> {
-        for attachment in kept.iter().flat_map(Message::attachments) {
+        for attachment in kept.iter().flat_map(Message::files) {
             self.deps
                 .attachments
                 .copy(attachment.id, source.id, fork.id)

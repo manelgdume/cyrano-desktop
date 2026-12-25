@@ -73,6 +73,17 @@ impl GitClient {
         id.ok().map(|id| id.trim().to_string())
     }
 
+    /// The full name of a local (`main`) or remote-tracking (`origin/main`) branch, which no tag
+    /// of the same name can be taken for.
+    pub(crate) async fn branch_reference(&self, dir: &str, name: &str) -> GitResult<String> {
+        for reference in [format!("refs/heads/{name}"), format!("refs/remotes/{name}")] {
+            if self.resolve_commit(dir, &reference).await.is_some() {
+                return Ok(reference);
+            }
+        }
+        Err(GitError::command_failed(format!("there is no branch `{name}`")))
+    }
+
     pub(crate) async fn has_branch(&self, dir: &str, name: &str) -> bool {
         let reference = format!("refs/heads/{name}");
         self.run(dir, &["rev-parse", "--verify", "--quiet", &reference])

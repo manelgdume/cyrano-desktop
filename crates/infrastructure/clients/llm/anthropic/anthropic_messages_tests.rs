@@ -42,6 +42,7 @@ fn the_turn_of_another_provider_is_rebuilt_without_its_thinking() {
         tool_use_id: "t1".into(),
         content: "x".into(),
         is_error: false,
+        attachments: vec![],
     };
     let history = [
         TestConversation::message(Role::User, vec![TestConversation::text("hi")]),

@@ -48,6 +48,8 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
             git::get_file_view_command,
             git::save_file_command,
             git::list_files_command,
+            git::list_branch_files_command,
+            git::get_branch_file_command,
             git::change_files_command,
             git::commit_changes_command,
             git::undo_commit_command,
@@ -91,6 +93,7 @@ pub fn specta_builder<R: tauri::Runtime>() -> Builder<R> {
         .events(collect_events![
             crate::response::SessionUpdatedEventResponse,
             crate::response::AgentRunUpdatedEventResponse,
+            crate::response::AgentActivityChangedEventResponse,
             crate::response::AssistantDeltaEventResponse,
             crate::response::MessageAddedEventResponse,
             crate::response::ToolCallUpdatedEventResponse,

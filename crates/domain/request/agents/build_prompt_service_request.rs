@@ -1,3 +1,4 @@
+use crate::entities::InstructionsFile;
 use crate::entities::Message;
 use crate::entities::Project;
 use crate::entities::PromptAttachments;
@@ -18,6 +19,8 @@ pub struct BuildPromptServiceRequest<'a> {
     pub permission_mode: PermissionMode,
     pub agent_mode: AgentMode,
     pub role: AgentRole,
+    /// What the project tells its agents.
+    pub instructions: &'a [InstructionsFile],
     pub skills: &'a [Skill],
     pub history: Vec<Message>,
     pub attachments: PromptAttachments,

@@ -19,11 +19,21 @@ export const useGraph = (scope: Scope | null, enabled: boolean) =>
     enabled: !!scope && enabled,
   });
 
-export const useFiles = (scope: Scope | null) =>
+/** The files on disk or, with a branch, the ones it has. */
+export const useFiles = (scope: Scope, branch: string | null) =>
   useQuery({
-    queryKey: scope ? keys.files(scope) : keys.noGit("files"),
-    queryFn: () => commands.listFilesCommand(scope!).then((response) => response.files),
-    enabled: !!scope,
+    queryKey: branch ? keys.branchFiles(scope, branch) : keys.files(scope),
+    queryFn: () =>
+      (branch
+        ? commands.listBranchFilesCommand({ ...scope, branch })
+        : commands.listFilesCommand(scope)
+      ).then((response) => response.files),
+  });
+
+export const useBranchFile = (scope: Scope, branch: string, path: string) =>
+  useQuery({
+    queryKey: keys.branchFile(scope, branch, path),
+    queryFn: () => commands.getBranchFileCommand({ ...scope, branch, path }),
   });
 
 export const useFileView = (scope: Scope | null, path: string | null) =>

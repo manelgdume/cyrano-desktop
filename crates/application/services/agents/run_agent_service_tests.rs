@@ -1,19 +1,19 @@
 use super::*;
 use crate::response::{
-    BuildAgentRequestServiceResponse, GetProjectServiceResponse, GetSessionServiceResponse,
+    AskAgentModelServiceResponse, GetProjectServiceResponse, GetSessionServiceResponse,
     PrepareWorktreeServiceResponse, ResolveModelServiceResponse, RunToolCallsServiceResponse,
-    StreamAgentTurnServiceResponse, UpdateSessionServiceResponse,
+    UpdateSessionServiceResponse,
 };
 use crate::services::{
-    MockBuildAgentRequestService, MockGetProjectService, MockGetSessionService, MockPrepareWorktreeService,
+    MockAskAgentModelService, MockGetProjectService, MockGetSessionService, MockPrepareWorktreeService,
     MockResolveModelService, MockRunMomentHooksService, MockRunToolCallsService, MockSaveAgentRunService,
-    MockStreamAgentTurnService, MockUpdateSessionService,
+    MockUpdateSessionService,
 };
-use cyrano_domain::entities::{AgentRunId, LlmRequest, ProjectId, PromptAttachments, ToolCallId};
+use cyrano_domain::entities::{AgentRunId, ProjectId, ToolCallId};
 use cyrano_domain::exceptions::{GitError, GitResult, ProviderError, StorageError};
 use cyrano_domain::ports::{MockCurrentTime, MockEmitEvent, MockGenerateId, MockSaveCheckpoint};
 use cyrano_domain::repositories::{MockMessageRepository, MockToolCallRepository};
-use cyrano_domain::value_objects::{AgentRunState, Effort, ToolCallStatus, ToolKind, Usage};
+use cyrano_domain::value_objects::{AgentRunState, ToolCallStatus, ToolKind, Usage};
 use mockall::predicate::eq;
 use mockall::Sequence;
 use serde_json::{json, Value};
@@ -37,8 +37,7 @@ struct Mocks {
     messages: MockMessageRepository,
     tool_calls: MockToolCallRepository,
     resolve_model: MockResolveModelService,
-    build_request: MockBuildAgentRequestService,
-    stream_turn: MockStreamAgentTurnService,
+    ask_model: MockAskAgentModelService,
     run_tools: MockRunToolCallsService,
     save_run: MockSaveAgentRunService,
     worktrees: MockPrepareWorktreeService,
@@ -50,7 +49,7 @@ struct Mocks {
 }
 
 impl Mocks {
-    /// A run up to where the model is asked: `session()`, in its worktree, after `prompt()`.
+    /// A run up to where the model is asked: `session()`, in its worktree, after the prompt.
     fn at_work() -> Self {
         let mut mocks = Self::on(session());
         mocks.expect_worktree();
@@ -99,7 +98,7 @@ impl Mocks {
             });
     }
 
-    /// The files are saved as they were before `prompt()`, and then the hooks for the start run.
+    /// The files are saved as they were before the prompt, and then the hooks for the start run.
     fn expect_checkpoint(&mut self, end: GitResult<()>) {
         let mut order = Sequence::new();
         let name = CheckpointName::before_message(SESSION, PROMPT);
@@ -123,36 +122,21 @@ impl Mocks {
 
     /// The model is asked once, about `session()`, and answers this.
     fn expect_turn(&mut self, turn: LlmTurn) {
-        self.expect_request();
-        self.stream_turn
-            .expect_execute()
-            .withf(|input| {
-                (input.session_id, input.billed_session_id, input.run_id) == (SESSION, SESSION, RUN)
-                    && *input.model == model()
-                    && input.request == llm_request()
-            })
-            .times(1)
-            .return_once(|_| {
-                Ok(StreamAgentTurnServiceResponse {
-                    turn: AgentTurn::Finished(turn),
-                })
-            });
+        self.expect_answer(Ok(AgentTurn::Finished(turn)));
     }
 
-    fn expect_request(&mut self) {
-        self.build_request
+    fn expect_answer(&mut self, answer: Result<AgentTurn, DomainError>) {
+        self.ask_model
             .expect_execute()
-            .withf(|input| {
-                *input.session == session()
-                    && *input.project == project()
-                    && (input.workdir, input.model) == ("/wt/a", &model())
+            .withf(|request| {
+                let conversation = request.conversation;
+                request.run_id == RUN
+                    && *conversation.session == session()
+                    && *conversation.project == project()
+                    && (conversation.workdir, conversation.model) == ("/wt/a", &model())
             })
             .times(1)
-            .returning(|_| {
-                Ok(BuildAgentRequestServiceResponse {
-                    request: llm_request(),
-                })
-            });
+            .return_once(|_| answer.map(|turn| AskAgentModelServiceResponse { turn }));
     }
 
     /// The model answers this, which goes to the conversation, with the size it has now.
@@ -217,8 +201,7 @@ impl Mocks {
             messages: Arc::new(self.messages),
             tool_calls: Arc::new(self.tool_calls),
             resolve_model: Arc::new(self.resolve_model),
-            build_request: Arc::new(self.build_request),
-            stream_turn: Arc::new(self.stream_turn),
+            ask_model: Arc::new(self.ask_model),
             run_tools: Arc::new(self.run_tools),
             save_run: Arc::new(self.save_run),
             worktrees: Arc::new(self.worktrees),
@@ -236,7 +219,7 @@ fn project() -> Project {
     Project::new(PROJECT, "app", "/code/app", OffsetDateTime::UNIX_EPOCH).unwrap()
 }
 
-/// It has just started, on `prompt()`.
+/// It has just started, on its prompt.
 fn run() -> AgentRun {
     AgentRun {
         state: AgentRunState::Running,
@@ -271,13 +254,6 @@ fn message(id: MessageId, role: Role, blocks: Vec<Block>) -> Message {
     }
 }
 
-fn prompt() -> Message {
-    Message {
-        created_at: SENT,
-        ..message(PROMPT, Role::User, text("Fix it"))
-    }
-}
-
 /// The reply as it is kept.
 fn reply(blocks: Vec<Block>) -> Message {
     Message {
@@ -293,6 +269,7 @@ fn not_run(reason: &str) -> Message {
         tool_use_id: "1".into(),
         content: reason.into(),
         is_error: true,
+        attachments: vec![],
     };
     message(REPLY, Role::User, vec![result])
 }
@@ -326,20 +303,6 @@ fn turn(blocks: Vec<Block>, stop: StopReason) -> LlmTurn {
         calls: Vec::new(),
         served_by: None,
         provider_state: None,
-    }
-}
-
-fn llm_request() -> LlmRequest {
-    LlmRequest {
-        model: model(),
-        system: "Be brief.".into(),
-        messages: vec![prompt()],
-        attachments: PromptAttachments::default(),
-        tools: Vec::new(),
-        max_tokens: 1,
-        effort: Effort::High,
-        fast: false,
-        compact_at: None,
     }
 }
 
@@ -474,24 +437,11 @@ async fn a_plan_waits_for_the_user() {
 #[tokio::test]
 async fn an_agent_that_does_not_end_is_paused() {
     let mut mocks = Mocks::at_work();
-    mocks
-        .build_request
-        .expect_execute()
-        .times(MAX_STEPS)
-        .returning(|_| {
-            Ok(BuildAgentRequestServiceResponse {
-                request: llm_request(),
-            })
-        });
-    mocks
-        .stream_turn
-        .expect_execute()
-        .times(MAX_STEPS)
-        .returning(|_| {
-            Ok(StreamAgentTurnServiceResponse {
-                turn: AgentTurn::Finished(turn(vec![], StopReason::ToolUse)),
-            })
-        });
+    mocks.ask_model.expect_execute().times(MAX_STEPS).returning(|_| {
+        Ok(AskAgentModelServiceResponse {
+            turn: AgentTurn::Finished(turn(vec![], StopReason::ToolUse)),
+        })
+    });
     mocks.save_run.expect_execute().returning(|_| Ok(()));
     mocks
         .run_tools
@@ -596,12 +546,7 @@ async fn without_a_checkpoint_the_run_goes_on() {
 /// The model is asked once, and the user stops the agent meanwhile. It had written this.
 fn stopped_after(written: Vec<Block>) -> Mocks {
     let mut mocks = Mocks::at_work();
-    mocks.expect_request();
-    mocks.stream_turn.expect_execute().times(1).return_once(|_| {
-        Ok(StreamAgentTurnServiceResponse {
-            turn: AgentTurn::Stopped(written),
-        })
-    });
+    mocks.expect_answer(Ok(AgentTurn::Stopped(written)));
     mocks
 }
 
@@ -641,12 +586,7 @@ async fn a_run_stopped_during_the_tools_ends() {
 #[tokio::test]
 async fn a_model_that_fails_ends_the_run_and_says_why() {
     let mut mocks = Mocks::at_work();
-    mocks.expect_request();
-    mocks
-        .stream_turn
-        .expect_execute()
-        .times(1)
-        .returning(|_| Err(ProviderError::request_failed("it is down").into()));
+    mocks.expect_answer(Err(ProviderError::request_failed("it is down").into()));
 
     let end = mocks.run().await;
 
@@ -692,29 +632,18 @@ async fn a_reply_that_can_not_be_saved_is_not_announced_and_its_tools_do_not_run
     assert_eq!(end, failed("storage failed: disk full"));
 }
 
-/// Both were done for its parent, whose files it works in and which pays for it.
+/// Both were done for its parent, whose files it works in.
 #[tokio::test]
 async fn a_subagent_gets_no_worktree_nor_checkpoint() {
-    let parent = SessionId(Uuid::from_u128(9));
     let mut mocks = Mocks::on(Session {
-        parent_id: Some(parent),
+        parent_id: Some(SessionId(Uuid::from_u128(9))),
         ..session()
     });
-    mocks.build_request.expect_execute().times(1).returning(|_| {
-        Ok(BuildAgentRequestServiceResponse {
-            request: llm_request(),
+    mocks.ask_model.expect_execute().times(1).returning(|_| {
+        Ok(AskAgentModelServiceResponse {
+            turn: AgentTurn::Stopped(vec![]),
         })
     });
-    mocks
-        .stream_turn
-        .expect_execute()
-        .withf(move |input| (input.session_id, input.billed_session_id) == (SESSION, parent))
-        .times(1)
-        .returning(|_| {
-            Ok(StreamAgentTurnServiceResponse {
-                turn: AgentTurn::Stopped(vec![]),
-            })
-        });
 
     assert_eq!(mocks.run().await, AgentRunEnd::Stopped);
 }

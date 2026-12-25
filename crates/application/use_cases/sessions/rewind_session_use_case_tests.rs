@@ -287,6 +287,7 @@ async fn only_a_prompt_of_the_session_can_be_gone_back_to() {
         tool_use_id: "t1".into(),
         content: "done".into(),
         is_error: false,
+        attachments: vec![],
     };
     let history = vec![
         first_prompt(),

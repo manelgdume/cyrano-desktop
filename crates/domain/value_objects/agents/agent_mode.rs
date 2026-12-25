@@ -79,17 +79,20 @@ impl AgentMode {
 
     /// The tools of this mode. Reading, searching, shell commands (still under the
     /// permission rules) and plugin tools are in every mode; edits only in
-    /// agent mode, `present_plan` only in plan mode.
+    /// agent mode, `present_plan` only in plan mode, and the list of tasks only in agent mode.
     ///
     /// A subagent starts no others, and one that does not edit only reads and searches: several
     /// work at once, and none may change files or need the user.
     pub fn offers(self, role: AgentRole, kind: ToolKind) -> bool {
         match kind {
             ToolKind::Read | ToolKind::List | ToolKind::Search | ToolKind::Skill => true,
-            ToolKind::Bash | ToolKind::Mcp => role == AgentRole::Main || self == Self::Agent,
+            ToolKind::Bash | ToolKind::Command | ToolKind::Mcp => {
+                role == AgentRole::Main || self == Self::Agent
+            }
             ToolKind::Edit | ToolKind::Write => self == Self::Agent,
             ToolKind::Plan => self == Self::Plan,
             ToolKind::Agent => role == AgentRole::Main,
+            ToolKind::Tasks => role == AgentRole::Main && self == Self::Agent,
         }
     }
 }
@@ -135,11 +138,12 @@ mod tests {
         let reading = [ToolKind::Read, ToolKind::List, ToolKind::Search];
         let editing = [ToolKind::Edit, ToolKind::Write, ToolKind::Bash, ToolKind::Mcp];
         let skill = [ToolKind::Skill];
+        let command = [ToolKind::Command];
 
         assert_eq!(offered(AgentMode::Ask), [&reading[..], &skill].concat());
         assert_eq!(
             offered(AgentMode::Agent),
-            [&reading[..], &editing, &skill].concat()
+            [&reading[..], &editing, &skill, &command].concat()
         );
     }
 

@@ -73,6 +73,7 @@ fn blocks() -> Vec<Block> {
             tool_use_id: "t1".into(),
             content: "a.rs".into(),
             is_error: false,
+            attachments: vec![],
         },
         Block::Attachment { attachment: logo },
     ]
@@ -125,7 +126,7 @@ async fn the_ui_gets_the_messages_with_every_kind_of_block() {
                     {"type": "text", "text": "Hi"},
                     {"type": "thinking", "text": "Hm", "durationMs": 20},
                     {"type": "tool_use", "id": "t1", "name": "bash", "input": {"command": "ls"}},
-                    {"type": "tool_result", "toolUseId": "t1", "content": "a.rs", "isError": false},
+                    {"type": "tool_result", "toolUseId": "t1", "content": "a.rs", "isError": false, "attachments": []},
                     {"type": "attachment", "attachment": {
                         "id": OTHER,
                         "name": "logo.png",

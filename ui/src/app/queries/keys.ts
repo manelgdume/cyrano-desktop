@@ -30,6 +30,11 @@ export const keys = {
   branches: (projectId: string) => ["git", projectId, "branches"] as const,
   stashes: (scope: Scope) => ["git", scope.projectId, scope.sessionId, "stashes"] as const,
   files: (scope: Scope) => ["git", scope.projectId, scope.sessionId, "files"] as const,
+  /** The files of a branch other than the one checked out there. */
+  branchFiles: (scope: Scope, branch: string) =>
+    ["git", scope.projectId, scope.sessionId, "branchFiles", branch] as const,
+  branchFile: (scope: Scope, branch: string, path: string) =>
+    ["git", scope.projectId, scope.sessionId, "branchFile", branch, path] as const,
   fileView: (scope: Scope, path: string) => ["git", scope.projectId, scope.sessionId, "file", path] as const,
   pr: (scope: Scope) => ["git", scope.projectId, scope.sessionId, "pr"] as const,
   workdir: (scope: Scope) => ["git", scope.projectId, scope.sessionId, "workdir"] as const,

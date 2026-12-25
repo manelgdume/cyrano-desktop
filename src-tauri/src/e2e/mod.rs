@@ -7,9 +7,11 @@
 //! `CYRANO_E2E_PICTURE_MODEL` the one asked about pictures (`ollama/gemma4:26b`).
 
 mod attachments;
+mod background_commands;
 mod branches;
 mod commits;
 mod files;
+mod instructions;
 mod interrupted;
 mod long_context;
 mod models;
@@ -22,6 +24,7 @@ mod setup;
 mod skills;
 mod stop;
 mod subagents;
+mod tasks;
 mod unusual_projects;
 mod usage;
 mod worktree;

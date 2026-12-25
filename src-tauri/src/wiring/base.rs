@@ -3,14 +3,14 @@
 use super::git::GitAdapters;
 use super::repositories::Repositories;
 use cyrano_application::services::{
-    GetProjectService, GetProjectServiceDeps, GetSessionService, GetSessionServiceDeps, UpdateSessionService,
-    UpdateSessionServiceDeps,
+    GetProjectService, GetProjectServiceDeps, GetSessionService, GetSessionServiceDeps,
+    StoreAttachmentsService, StoreAttachmentsServiceDeps, UpdateSessionService, UpdateSessionServiceDeps,
 };
-use cyrano_domain::ports::{CurrentTime, EmitEvent, GenerateId, RunProcess};
+use cyrano_domain::ports::{CurrentTime, EmitEvent, GenerateId, RunProcess, WaitFor};
 use cyrano_infrastructure::adapters::agents::InMemoryAgentRunsAdapter;
 use cyrano_infrastructure::adapters::permissions::InMemoryPermissionRequestsAdapter;
 use cyrano_infrastructure::adapters::plugins::McpServersAdapter;
-use cyrano_infrastructure::adapters::process::ShellProcessesAdapter;
+use cyrano_infrastructure::adapters::process::{BackgroundCommandsAdapter, ShellProcessesAdapter};
 use cyrano_infrastructure::adapters::providers::{HttpLlmProvidersAdapter, HttpLlmProvidersAdapterDeps};
 use cyrano_infrastructure::adapters::system::{
     SystemClockAdapter, TauriEventsAdapter, TauriEventsAdapterDeps, UuidIdsAdapter,
@@ -30,10 +30,12 @@ pub(super) struct Core {
     pub get_project: Arc<GetProjectService>,
     pub get_session: Arc<GetSessionService>,
     pub update_session: Arc<UpdateSessionService>,
+    pub store_attachments: Arc<StoreAttachmentsService>,
 
     pub files: Arc<FsFilesAdapter>,
     pub office_text: Arc<OfficeTextsAdapter>,
     pub process: Arc<dyn RunProcess>,
+    pub background: Arc<BackgroundCommandsAdapter>,
     pub git: GitAdapters,
     pub llm: Arc<HttpLlmProvidersAdapter>,
     pub mcp: Arc<McpServersAdapter>,
@@ -43,6 +45,7 @@ pub(super) struct Core {
     pub events: Arc<dyn EmitEvent>,
     pub ids: Arc<dyn GenerateId>,
     pub clock: Arc<dyn CurrentTime>,
+    pub wait_for: Arc<dyn WaitFor>,
 }
 
 impl Core {
@@ -56,6 +59,8 @@ impl Core {
             app: app.clone(),
         }));
         let clock: Arc<dyn CurrentTime> = Arc::new(SystemClockAdapter::new());
+        let ids: Arc<dyn GenerateId> = Arc::new(UuidIdsAdapter::new());
+        let office_text = Arc::new(OfficeTextsAdapter::new());
         Ok(Self {
             data_dir: data_dir.to_path_buf(),
             get_project: Arc::new(GetProjectService::new(GetProjectServiceDeps {
@@ -69,9 +74,15 @@ impl Core {
                 events: events.clone(),
                 clock: clock.clone(),
             })),
+            store_attachments: Arc::new(StoreAttachmentsService::new(StoreAttachmentsServiceDeps {
+                attachments: repositories.attachments.clone(),
+                extract_text: office_text.clone(),
+                ids: ids.clone(),
+            })),
             files: Arc::new(FsFilesAdapter::new()),
-            office_text: Arc::new(OfficeTextsAdapter::new()),
+            office_text,
             process: Arc::new(ShellProcessesAdapter::new()),
+            background: Arc::new(BackgroundCommandsAdapter::new()),
             git: GitAdapters::new(),
             llm: Arc::new(HttpLlmProvidersAdapter::new(HttpLlmProvidersAdapterDeps {
                 clients: Arc::new(LlmClientFactory::new()),
@@ -84,8 +95,9 @@ impl Core {
             })),
             repositories,
             events,
-            ids: Arc::new(UuidIdsAdapter::new()),
+            ids,
             clock,
+            wait_for: Arc::new(SystemClockAdapter::new()),
         })
     }
 }

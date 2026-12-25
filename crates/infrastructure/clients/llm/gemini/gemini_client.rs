@@ -16,7 +16,7 @@ use super::gemini_wire::{ListedModel, ModelPage};
 use crate::clients::llm::shared::{Auth, HttpApi, LlmClient, TextModels};
 use async_trait::async_trait;
 use cyrano_domain::entities::{LlmRequest, LlmTurn, ModelInfo, ProviderSpec};
-use cyrano_domain::exceptions::{ProviderError, ProviderResult};
+use cyrano_domain::exceptions::ProviderResult;
 use cyrano_domain::ports::LlmEventFn;
 use cyrano_domain::value_objects::ModelRef;
 use cyrano_shared::json::Lenient;
@@ -87,11 +87,9 @@ impl GeminiClient {
                 Ok(response) => return Ok(response),
                 Err(error) => error,
             };
-            let about_thinking = error.contains("HTTP 400") && error.to_ascii_lowercase().contains("think");
-            thinking = thinking
-                .relax()
-                .filter(|_| about_thinking)
-                .ok_or_else(|| ProviderError::request_failed(error))?;
+            let reason = error.to_string();
+            let about_thinking = reason.contains("HTTP 400") && reason.to_ascii_lowercase().contains("think");
+            thinking = thinking.relax().filter(|_| about_thinking).ok_or(error)?;
         }
     }
 }

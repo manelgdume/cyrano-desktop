@@ -1,9 +1,12 @@
 import { useReducedMotion } from "motion/react";
+import type { Scope } from "@/app/queries/keys";
 import { useProject, useProjects } from "@/app/queries/projects";
 import { PageCard } from "@/components/page";
 import { AnimatePresence, dock, Drawer, motion, rise, slow, Swap } from "@/lib/motion";
-import { useUi } from "@/stores/ui";
+import { useUi, type OpenFile } from "@/stores/ui";
 import { Feed } from "@/features/agent/Feed";
+import { TaskList } from "@/features/agent/TaskList";
+import { BranchFileViewer } from "@/features/changes/BranchFileViewer";
 import { FileViewer } from "@/features/changes/FileViewer";
 import { RightPanel } from "@/features/shell/RightPanel";
 import { Composer } from "./composer/Composer";
@@ -49,15 +52,14 @@ export function SessionView() {
           </AnimatePresence>
           {!landing && (
             <Swap
-              id={file ? `file:${file.path}` : (session?.id ?? "loading")}
+              id={file ? `file:${file.branch ?? ""}:${file.path}` : (session?.id ?? "loading")}
               className="flex min-h-0 flex-1 flex-col"
             >
-              {file && scope && (
-                <FileViewer scope={scope} path={file.path} mode={file.mode} branch={session?.branch} />
-              )}
+              {file && scope && <OpenedFile file={file} scope={scope} branch={session?.branch} />}
               {!file && session && <Feed session={session} launched={launched} />}
             </Swap>
           )}
+          {!landing && session && <TaskList key={session.id} session={session} />}
           <Composer session={session} project={project} landing={landing} />
           <Dock raised={landing} />
         </div>
@@ -67,6 +69,12 @@ export function SessionView() {
       </Drawer>
     </>
   );
+}
+
+/** The file in the center: from the folder on screen, whose branch is `branch`, or from another. */
+function OpenedFile({ file, scope, branch }: { file: OpenFile; scope: Scope; branch?: string | null }) {
+  if (file.branch) return <BranchFileViewer scope={scope} path={file.path} branch={file.branch} />;
+  return <FileViewer scope={scope} path={file.path} mode={file.mode} branch={branch} />;
 }
 
 /** The space under the input: as much as over it on the landing, which leaves the input in the

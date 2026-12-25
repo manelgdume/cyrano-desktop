@@ -52,6 +52,8 @@ export const commands = {
 	getFileViewCommand: (request: GetFileViewCommandRequest_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<GetFileViewCommandResponse_Serialize>("get_file_view_command", { request }, options),
 	saveFileCommand: (request: SaveFileCommandRequest_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_file_command", { request }, options),
 	listFilesCommand: (request: ListFilesCommandRequest_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ListFilesCommandResponse>("list_files_command", { request }, options),
+	listBranchFilesCommand: (request: ListBranchFilesCommandRequest_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ListBranchFilesCommandResponse>("list_branch_files_command", { request }, options),
+	getBranchFileCommand: (request: GetBranchFileCommandRequest_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<GetBranchFileCommandResponse_Serialize>("get_branch_file_command", { request }, options),
 	changeFilesCommand: (request: ChangeFilesCommandRequest_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ChangeFilesCommandResponse_Serialize>("change_files_command", { request }, options),
 	commitChangesCommand: (request: CommitChangesCommandRequest_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<CommitChangesCommandResponse_Serialize>("commit_changes_command", { request }, options),
 	undoCommitCommand: (request: UndoCommitCommandRequest_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<UndoCommitCommandResponse_Serialize>("undo_commit_command", { request }, options),
@@ -96,6 +98,7 @@ export const commands = {
 
 /** Events */
 export const events = {
+	agentActivityChangedEventResponse: makeEvent<AgentActivityChangedEventResponse, AgentActivityChangedEventResponse>("agent-activity-changed-event-response"),
 	agentRunUpdatedEventResponse: makeEvent<AgentRunUpdatedEventResponse_Serialize, AgentRunUpdatedEventResponse_Deserialize>("agent-run-updated-event-response"),
 	assistantDeltaEventResponse: makeEvent<AssistantDeltaEventResponse, AssistantDeltaEventResponse>("assistant-delta-event-response"),
 	changesUpdatedEventResponse: makeEvent<ChangesUpdatedEventResponse_Serialize, ChangesUpdatedEventResponse_Deserialize>("changes-updated-event-response"),
@@ -146,6 +149,15 @@ export const tauriEvents = {
 };
 
 /* Types */
+/**  An agent does something other than writing, until it writes again or its run ends. */
+export type AgentActivityChangedEventResponse = {
+	sessionId: string,
+	activity: AgentActivityResponse,
+};
+
+/**  What an agent does while it writes nothing. */
+export type AgentActivityResponse = { type: "retrying"; retry: number; retries: number; waitMs: number; reason: string } | { type: "compacting" };
+
 export type AgentModeRequest = "ask" | "agent" | "plan";
 
 export type AgentModeResponse = "ask" | "agent" | "plan";
@@ -291,9 +303,9 @@ export type AttachmentResponse = {
 
 export type BlockResponse = BlockResponse_Serialize | BlockResponse_Deserialize;
 
-export type BlockResponse_Deserialize = { type: "text"; text: string } | { type: "thinking"; text: string; durationMs?: number | null } | { type: "tool_use"; id: string; name: string; input: Value } | { type: "tool_result"; toolUseId: string; content: string; isError: boolean } | { type: "attachment"; attachment: AttachmentResponse };
+export type BlockResponse_Deserialize = { type: "text"; text: string } | { type: "thinking"; text: string; durationMs?: number | null } | { type: "tool_use"; id: string; name: string; input: Value } | { type: "tool_result"; toolUseId: string; content: string; isError: boolean; attachments: AttachmentResponse[] } | { type: "compaction"; summary: string } | { type: "attachment"; attachment: AttachmentResponse };
 
-export type BlockResponse_Serialize = { type: "text"; text: string } | { type: "thinking"; text: string; durationMs: number | null } | { type: "tool_use"; id: string; name: string; input: Value } | { type: "tool_result"; toolUseId: string; content: string; isError: boolean } | { type: "attachment"; attachment: AttachmentResponse };
+export type BlockResponse_Serialize = { type: "text"; text: string } | { type: "thinking"; text: string; durationMs: number | null } | { type: "tool_use"; id: string; name: string; input: Value } | { type: "tool_result"; toolUseId: string; content: string; isError: boolean; attachments: AttachmentResponse[] } | { type: "compaction"; summary: string } | { type: "attachment"; attachment: AttachmentResponse };
 
 export type BranchActionRequest = 
 /**  Bring another branch's commits into the current one. */
@@ -948,6 +960,44 @@ export type GetAttachmentCommandResponse = {
 	data: string,
 };
 
+/**  Input of [`get_branch_file_command`](crate::commands::git::get_branch_file_command). */
+export type GetBranchFileCommandRequest = GetBranchFileCommandRequest_Serialize | GetBranchFileCommandRequest_Deserialize;
+
+/**  Input of [`get_branch_file_command`](crate::commands::git::get_branch_file_command). */
+export type GetBranchFileCommandRequest_Deserialize = {
+	projectId: string,
+	/**  `None`: the project root, else that session's worktree. */
+	sessionId?: string | null,
+	branch: string,
+	path: string,
+};
+
+/**  Input of [`get_branch_file_command`](crate::commands::git::get_branch_file_command). */
+export type GetBranchFileCommandRequest_Serialize = {
+	projectId: string,
+	/**  `None`: the project root, else that session's worktree. */
+	sessionId: string | null,
+	branch: string,
+	path: string,
+};
+
+/**  Output of [`get_branch_file_command`](crate::commands::git::get_branch_file_command). */
+export type GetBranchFileCommandResponse = GetBranchFileCommandResponse_Serialize | GetBranchFileCommandResponse_Deserialize;
+
+/**  Output of [`get_branch_file_command`](crate::commands::git::get_branch_file_command). */
+export type GetBranchFileCommandResponse_Deserialize = {
+	/**  `None` when the branch does not have the file, or it is binary. */
+	text?: string | null,
+	binary: boolean,
+};
+
+/**  Output of [`get_branch_file_command`](crate::commands::git::get_branch_file_command). */
+export type GetBranchFileCommandResponse_Serialize = {
+	/**  `None` when the branch does not have the file, or it is binary. */
+	text: string | null,
+	binary: boolean,
+};
+
 /**  Input of [`get_changes_command`](crate::commands::git::get_changes_command). */
 export type GetChangesCommandRequest = GetChangesCommandRequest_Serialize | GetChangesCommandRequest_Deserialize;
 
@@ -1280,6 +1330,30 @@ export type IpcError = {
 };
 
 export type IpcErrorKind = "invalid_input" | "not_found" | "conflict" | "port" | "cancelled";
+
+/**  Input of [`list_branch_files_command`](crate::commands::git::list_branch_files_command). */
+export type ListBranchFilesCommandRequest = ListBranchFilesCommandRequest_Serialize | ListBranchFilesCommandRequest_Deserialize;
+
+/**  Input of [`list_branch_files_command`](crate::commands::git::list_branch_files_command). */
+export type ListBranchFilesCommandRequest_Deserialize = {
+	projectId: string,
+	/**  `None`: the project root, else that session's worktree. */
+	sessionId?: string | null,
+	branch: string,
+};
+
+/**  Input of [`list_branch_files_command`](crate::commands::git::list_branch_files_command). */
+export type ListBranchFilesCommandRequest_Serialize = {
+	projectId: string,
+	/**  `None`: the project root, else that session's worktree. */
+	sessionId: string | null,
+	branch: string,
+};
+
+/**  Output of [`list_branch_files_command`](crate::commands::git::list_branch_files_command). */
+export type ListBranchFilesCommandResponse = {
+	files: string[],
+};
 
 /**  Input of [`list_branches_command`](crate::commands::git::list_branches_command). */
 export type ListBranchesCommandRequest = {

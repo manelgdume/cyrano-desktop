@@ -1,7 +1,8 @@
 use super::*;
-use cyrano_domain::entities::{ProjectId, Session, SessionId, ToolCallId};
+use cyrano_domain::entities::{CommandOutput, ProjectId, Session, SessionId, ToolCallId};
 use cyrano_domain::exceptions::ProcessError;
-use cyrano_domain::ports::MockRunProcess;
+use cyrano_domain::ports::{MockReadCommandOutput, MockRunProcess, MockStartCommand};
+use cyrano_domain::value_objects::CommandState;
 use serde_json::Value;
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -38,9 +39,19 @@ fn make(timeout_ms: u64, end: ProcessOutput) -> MockRunProcess {
 }
 
 async fn run(run_process: MockRunProcess, input: &Value) -> Result<ToolOutcome, String> {
-    let service = RunBashToolService::new(RunBashToolServiceDeps {
-        run_process: Arc::new(run_process),
-    });
+    call(
+        RunBashToolServiceDeps {
+            run_process: Arc::new(run_process),
+            start_command: Arc::new(MockStartCommand::default()),
+            read_output: Arc::new(MockReadCommandOutput::default()),
+        },
+        input,
+    )
+    .await
+}
+
+async fn call(deps: RunBashToolServiceDeps, input: &Value) -> Result<ToolOutcome, String> {
+    let service = RunBashToolService::new(deps);
     let call = ToolInvocation {
         id: ToolCallId(Uuid::nil()),
         session: &session(),
@@ -76,6 +87,7 @@ async fn the_model_reads_what_was_printed_and_how_it_ended() {
             is_error,
             meta: json!({"command": "make", "exit_code": end.exit_code, "timed_out": end.timed_out}),
             ends_turn: None,
+            images: vec![],
         };
         assert_eq!(outcome, Ok(expected), "{end:?}");
     }
@@ -115,4 +127,49 @@ async fn a_command_that_can_not_run_says_why() {
     let result = run(run_process, &json!({"command": "make"})).await;
 
     assert_eq!(result, Err("no shell".into()));
+}
+
+/// One that fails at once does not look like it works.
+#[tokio::test]
+async fn a_background_command_gives_its_number_and_the_first_it_says() {
+    let failed = CommandState::Ended { exit_code: Some(1) };
+    for (state, is_error, exit_code) in [(CommandState::Running, false, None), (failed, true, Some(1))] {
+        let mut start_command = MockStartCommand::default();
+        start_command
+            .expect_execute()
+            .withf(|input| (input.command, input.cwd) == ("pnpm dev", "/code"))
+            .times(1)
+            .returning(|_| Ok(3));
+        let mut read_output = MockReadCommandOutput::default();
+        read_output
+            .expect_execute()
+            .withf(|input| input.number == 3 && input.session_id == session().id)
+            .times(1)
+            .returning(move |_| {
+                Ok(CommandOutput {
+                    command: "pnpm dev".into(),
+                    text: "vite".into(),
+                    is_cut: false,
+                    state,
+                })
+            });
+        let deps = RunBashToolServiceDeps {
+            run_process: Arc::new(MockRunProcess::default()),
+            start_command: Arc::new(start_command),
+            read_output: Arc::new(read_output),
+        };
+
+        let outcome = call(deps, &json!({"command": "pnpm dev", "background": true}))
+            .await
+            .unwrap();
+
+        assert!(
+            outcome.content.starts_with("vite\n[command 3 "),
+            "{}",
+            outcome.content
+        );
+        assert_eq!(outcome.is_error, is_error, "{state:?}");
+        let meta = json!({"command": "pnpm dev", "exit_code": exit_code, "background": true});
+        assert_eq!(outcome.meta, meta);
+    }
 }

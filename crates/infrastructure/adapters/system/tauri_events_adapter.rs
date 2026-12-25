@@ -1,8 +1,8 @@
 use crate::response::{
-    AgentRunUpdatedEventResponse, AssistantDeltaEventResponse, ChangesUpdatedEventResponse,
-    MessageAddedEventResponse, PermissionRequestedEventResponse, PermissionResolvedEventResponse,
-    PluginsUpdatedEventResponse, SessionUpdatedEventResponse, TerminalExitedEventResponse,
-    TerminalOutputEventResponse, ToolCallUpdatedEventResponse,
+    AgentActivityChangedEventResponse, AgentRunUpdatedEventResponse, AssistantDeltaEventResponse,
+    ChangesUpdatedEventResponse, MessageAddedEventResponse, PermissionRequestedEventResponse,
+    PermissionResolvedEventResponse, PluginsUpdatedEventResponse, SessionUpdatedEventResponse,
+    TerminalExitedEventResponse, TerminalOutputEventResponse, ToolCallUpdatedEventResponse,
 };
 use cyrano_domain::ports::EmitEvent;
 use cyrano_domain::value_objects::DomainEvent;
@@ -44,6 +44,11 @@ impl<R: Runtime> EmitEvent for TauriEventsAdapter<R> {
                 session_id: session_id.to_string(),
                 kind: kind.into(),
                 text,
+            }
+            .emit(app),
+            DomainEvent::AgentActivityChanged { session_id, activity } => AgentActivityChangedEventResponse {
+                session_id: session_id.to_string(),
+                activity: activity.into(),
             }
             .emit(app),
             DomainEvent::MessageAdded(message) => MessageAddedEventResponse {

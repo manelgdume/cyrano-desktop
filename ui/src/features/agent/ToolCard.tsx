@@ -7,9 +7,11 @@ import { cn } from "@/lib/utils";
 import { DiffView, toHunks } from "@/components/diff-view";
 import { field, asNumber, asString, type ToolCall } from "@/ipc/api";
 import { msg, t } from "@/app/i18n";
+import { SentAttachments } from "@/features/attachments/SentAttachments";
 import { Disclosure } from "./Disclosure";
-import { isInProgress } from "./toolCalls";
-import { GREP, type ToolKind } from "./tools";
+import { countDone, readTasks } from "./tasks";
+import { isInProgress, type ShownCall } from "./toolCalls";
+import { GREP, STOP_COMMAND, type ToolKind } from "./tools";
 
 interface Described {
   verb: string;
@@ -70,16 +72,22 @@ export function describe(call: ToolCall): Described {
         standalone: true,
       };
     }
-    case "bash": {
-      const code = asNumber(field(meta, "exit_code"));
-      const timedOut = field(meta, "timed_out") === true;
-      const exit = code != null ? t("exit {code}", { code }) : undefined;
+    case "bash":
+      return describeBash(call);
+    case "command":
       return {
-        verb: msg("Ran"),
+        verb: call.name === STOP_COMMAND ? msg("Stopped") : msg("Read the output of"),
         target: get("command"),
-        stat: timedOut ? t("timed out") : exit,
-        statTone: timedOut || (code != null && code !== 0) ? "bad" : "ok",
-        standalone: true,
+        ...exitStat(call),
+        standalone: false,
+      };
+    case "tasks": {
+      const tasks = readTasks(meta) ?? [];
+      return {
+        verb: msg("Updated the tasks"),
+        target: "",
+        stat: t("{done} of {count} done", { done: countDone(tasks), count: tasks.length }),
+        standalone: false,
       };
     }
     case "plan":
@@ -105,6 +113,24 @@ export function describe(call: ToolCall): Described {
       return { verb: msg("Called"), target: tool, standalone: false };
     }
   }
+}
+
+/** One in the background goes on after the call: it has an exit code only if it ended at once. */
+function describeBash(call: ToolCall): Described {
+  const inBackground = field(call.input, "background") === true;
+  return {
+    verb: inBackground ? msg("Started") : msg("Ran"),
+    target: asString(field(call.meta, "command")) ?? asString(field(call.input, "command")) ?? "",
+    ...exitStat(call),
+    standalone: true,
+  };
+}
+
+function exitStat({ meta }: ToolCall): Pick<Described, "stat" | "statTone"> {
+  if (field(meta, "timed_out") === true) return { stat: t("timed out"), statTone: "bad" };
+  const code = asNumber(field(meta, "exit_code"));
+  if (code == null) return {};
+  return { stat: t("exit {code}", { code }), statTone: code === 0 ? "ok" : "bad" };
 }
 
 /** "3 in 2 files" for what a search found inside files; "2 files" when it looked for files. */
@@ -143,7 +169,7 @@ function ToolSummary({ call, described }: { call: ToolCall; described: Described
 }
 
 /** One small tool call as a line of text; unfolds to show the output. */
-export function ToolRow({ call }: { call: ToolCall }) {
+export function ToolRow({ call }: { call: ShownCall }) {
   const [open, setOpen] = useState(false);
   const described = describe(call);
   const output = call.output?.trim();
@@ -153,7 +179,12 @@ export function ToolRow({ call }: { call: ToolCall }) {
       onToggle={() => setOpen((wasOpen) => !wasOpen)}
       summary={<ToolSummary call={call} described={described} />}
     >
-      {output && <Output text={output} error={call.status === "error"} />}
+      {(output || call.images) && (
+        <div className="flex flex-col gap-2">
+          {output && <Output text={output} error={call.status === "error"} />}
+          {call.images && <SentAttachments sessionId={call.sessionId} attachments={call.images} />}
+        </div>
+      )}
     </Disclosure>
   );
 }
@@ -188,7 +219,7 @@ function useSlow(id: string | null, ms = 600): string | null {
 
 /** A run of reads, searches and other small calls, folded into one line so exploring the
  *  code doesn't fill the feed. While a call runs, the line shows what it is looking at. */
-export function ToolGroup({ calls }: { calls: ToolCall[] }) {
+export function ToolGroup({ calls }: { calls: ShownCall[] }) {
   const [open, setOpen] = useState(false);
   const active = calls.find(isInProgress);
   const slow = useSlow(active?.toolUseId ?? null);

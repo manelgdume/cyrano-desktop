@@ -1,6 +1,6 @@
-use cyrano_domain::value_objects::AgentTurn;
+use cyrano_domain::value_objects::ModelAnswer;
 
 /// What [`StreamAgentTurnService`](crate::services::StreamAgentTurnService) returns.
 pub struct StreamAgentTurnServiceResponse {
-    pub turn: AgentTurn,
+    pub answer: ModelAnswer,
 }

@@ -52,6 +52,8 @@ async fn each_mode_gets_its_tools() {
         "glob",
         "grep",
         "bash",
+        "read_command_output",
+        "stop_command",
         "spawn_agent",
         "use_skill",
     ];
@@ -61,6 +63,8 @@ async fn each_mode_gets_its_tools() {
         "glob",
         "grep",
         "bash",
+        "read_command_output",
+        "stop_command",
         "present_plan",
         "spawn_agent",
         "use_skill",
@@ -73,8 +77,11 @@ async fn each_mode_gets_its_tools() {
         "edit_file",
         "write_file",
         "bash",
+        "read_command_output",
+        "stop_command",
         "spawn_agent",
         "use_skill",
+        "update_tasks",
     ];
     for (mode, expected) in [
         (AgentMode::Ask, &ask[..]),

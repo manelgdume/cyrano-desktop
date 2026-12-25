@@ -21,7 +21,7 @@ use super::openai_responses_wire::{ListedModel, ModelList};
 use crate::clients::llm::shared::{Auth, HttpApi, LlmClient, TextModels};
 use async_trait::async_trait;
 use cyrano_domain::entities::{LlmRequest, LlmTurn, ModelInfo, ToolSpec};
-use cyrano_domain::exceptions::{ProviderError, ProviderResult};
+use cyrano_domain::exceptions::ProviderResult;
 use cyrano_domain::ports::LlmEventFn;
 use cyrano_domain::request::GetModelOptionsServiceRequest;
 use cyrano_domain::services::GetModelOptionsService;
@@ -150,10 +150,11 @@ impl OpenAiResponsesClient {
                 Ok(response) => return Ok(response),
                 Err(error) => error,
             };
+            let reason = error.to_string();
             reasoning = reasoning
-                .relax(&error)
-                .filter(|_| error.contains("HTTP 400"))
-                .ok_or_else(|| ProviderError::request_failed(error))?;
+                .relax(&reason)
+                .filter(|_| reason.contains("HTTP 400"))
+                .ok_or(error)?;
         }
     }
 }

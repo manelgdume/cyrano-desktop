@@ -8,7 +8,7 @@
 use super::anthropic_messages::AnthropicMessages;
 use super::anthropic_model::AnthropicModel;
 use super::anthropic_reply::AnthropicReply;
-use crate::clients::llm::shared::LlmClient;
+use crate::clients::llm::shared::{LlmClient, ProviderFailure};
 use anthropic::types::beta::messages::{
     BetaCacheControlEphemeral, BetaCompact20260112Edit, BetaContextManagementConfig, BetaFallbacksParam,
     BetaInputTokensTrigger, BetaOutputConfig, BetaSpeed, BetaThinkingConfigAdaptive,
@@ -42,6 +42,20 @@ impl AnthropicClient {
 
     pub(super) fn failure(reason: impl std::fmt::Display) -> ProviderError {
         ProviderError::request_failed(format!("Anthropic: {reason}"))
+    }
+
+    /// What went wrong with a reply, which the SDK has already asked for again when it could.
+    fn broken_reply(error: anthropic::Error) -> ProviderError {
+        let reason = format!("Anthropic: {error}");
+        match &error {
+            anthropic::Error::Api(answer) => {
+                ProviderFailure::of_status(answer.status(), answer.headers(), reason)
+            }
+            _ if error.is_retryable() || error.is_connect() || error.is_timeout() => {
+                ProviderFailure::of_broken_reply(reason)
+            }
+            _ => ProviderError::RequestFailed(reason),
+        }
     }
 
     /// Models served when the Models API is unreachable.
@@ -182,12 +196,19 @@ impl LlmClient for AnthropicClient {
             .create_stream(Self::params(&request)?)
             .accumulate()
             .await
-            .map_err(Self::failure)?;
+            .map_err(|error| Self::broken_reply(error.into()))?;
         let mut reply = AnthropicReply::new(on_event);
-        while let Some(event) = stream.try_next().await.map_err(Self::failure)? {
+        while let Some(event) = stream
+            .try_next()
+            .await
+            .map_err(|error| Self::broken_reply(error.into()))?
+        {
             reply.read(&event);
         }
-        let message = stream.final_message().await.map_err(Self::failure)?;
+        let message = stream
+            .final_message()
+            .await
+            .map_err(|error| Self::broken_reply(error.into()))?;
         reply.finish(message)
     }
 }

@@ -1,18 +1,20 @@
 use crate::request::{
     BuildAgentRequestServiceRequest, ListToolSpecsServiceRequest, LoadPromptAttachmentsServiceRequest,
+    ReadProjectInstructionsServiceRequest,
 };
 use crate::response::BuildAgentRequestServiceResponse;
 #[cfg_attr(test, mockall_double::double)]
-use crate::services::{ListToolSpecsService, LoadPromptAttachmentsService};
+use crate::services::{ListToolSpecsService, LoadPromptAttachmentsService, ReadProjectInstructionsService};
 use cyrano_domain::entities::{Message, PromptAttachments, Session, SessionId, ToolSpec};
 use cyrano_domain::ports::ListSkills;
 use cyrano_domain::repositories::{MessageRepository, SettingsRepository};
 use cyrano_domain::request::{
     BuildPromptServiceRequest, ClampEffortServiceRequest, CloseUnansweredToolUsesServiceRequest,
-    GetModelOptionsServiceRequest,
+    DropCompactedMessagesServiceRequest, GetModelOptionsServiceRequest,
 };
 use cyrano_domain::services::{
-    BuildPromptService, ClampEffortService, CloseUnansweredToolUsesService, GetModelOptionsService,
+    BuildPromptService, ClampEffortService, CloseUnansweredToolUsesService, DropCompactedMessagesService,
+    GetModelOptionsService,
 };
 use cyrano_domain::value_objects::{Effort, ModelOptions, ModelRef};
 use cyrano_shared::errors::DomainError;
@@ -26,11 +28,12 @@ pub struct BuildAgentRequestServiceDeps {
     pub messages: Arc<dyn MessageRepository>,
     pub tool_specs: Arc<ListToolSpecsService>,
     pub load_attachments: Arc<LoadPromptAttachmentsService>,
+    pub instructions: Arc<ReadProjectInstructionsService>,
     pub skills: Arc<dyn ListSkills>,
 }
 
-/// The request for the next model call: the mode's prompt, history, skills, tools and the
-/// model options the session asks for, limited to what the model takes.
+/// The request for the next model call: the mode's prompt, what the project says, history, skills,
+/// tools and the model options the session asks for, limited to what the model takes.
 pub struct BuildAgentRequestService {
     deps: BuildAgentRequestServiceDeps,
 }
@@ -59,6 +62,12 @@ impl BuildAgentRequestService {
         let attachments = self.attachments(&history, model).await?;
         let skills = self.deps.skills.execute().await;
         let tools = self.tools(session).await;
+        let instructions = self
+            .deps
+            .instructions
+            .execute(ReadProjectInstructionsServiceRequest { workdir })
+            .await
+            .files;
         let effort = Self::effort(session.effort.unwrap_or(settings.effort), &options);
         let request = BuildPromptService::new()
             .execute(BuildPromptServiceRequest {
@@ -69,6 +78,7 @@ impl BuildAgentRequestService {
                 permission_mode: settings.permission_mode,
                 agent_mode: session.agent_mode,
                 role: session.role(),
+                instructions: &instructions,
                 skills: &skills,
                 history,
                 attachments,
@@ -88,10 +98,13 @@ impl BuildAgentRequestService {
 }
 
 impl BuildAgentRequestService {
-    /// The conversation as providers take it: a run cut short leaves calls without a result,
+    /// The conversation as providers take it: from its last summary on. A run cut short leaves calls without a result,
     /// which none accepts.
     async fn history(&self, session_id: SessionId) -> Result<Vec<Message>, DomainError> {
         let history = self.deps.messages.list_by_session(session_id).await?;
+        let history = DropCompactedMessagesService::new()
+            .execute(DropCompactedMessagesServiceRequest { history })
+            .history;
         Ok(CloseUnansweredToolUsesService::new()
             .execute(CloseUnansweredToolUsesServiceRequest { history })
             .history)

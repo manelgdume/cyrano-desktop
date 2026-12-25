@@ -1,9 +1,10 @@
 use crate::clients::git::GitClient;
 use async_trait::async_trait;
-use cyrano_domain::entities::{FileVersions, GitPaths, RepoStatus};
+use cyrano_domain::entities::{BranchFile, FileVersions, GitPaths, RepoStatus};
 use cyrano_domain::exceptions::GitResult;
 use cyrano_domain::ports::{
-    DiscardFiles, GetFileVersions, GetFileVersionsInput, GetRepoStatus, StageFiles, UnstageFiles,
+    DiscardFiles, GetBranchFile, GetBranchFileInput, GetFileVersions, GetFileVersionsInput, GetRepoStatus,
+    ListBranchFiles, ListBranchFilesInput, StageFiles, UnstageFiles,
 };
 use cyrano_domain::value_objects::ChangeKind;
 use std::path::Path;
@@ -14,7 +15,7 @@ pub struct GitFilesAdapterDeps {
     pub git: Arc<GitClient>,
 }
 
-/// The files of the working tree: what changed in them, and staging it.
+/// The files of the working tree, what changed in them and staging it, and those of other branches.
 pub struct GitFilesAdapter {
     deps: GitFilesAdapterDeps,
 }
@@ -62,6 +63,35 @@ impl GetFileVersions for GitFilesAdapter {
             head: Self::text(head),
             index: Self::text(index),
             worktree: Self::text(worktree),
+        })
+    }
+}
+
+#[async_trait]
+impl ListBranchFiles for GitFilesAdapter {
+    async fn execute<'a>(&self, input: ListBranchFilesInput<'a>) -> GitResult<Vec<String>> {
+        let ListBranchFilesInput { dir, branch } = input;
+        let reference = self.deps.git.branch_reference(dir, branch).await?;
+        let tree = ["ls-tree", "-r", "--name-only", "-z", &reference];
+        let files = self.deps.git.run(dir, &tree).await?;
+        Ok(files.split_terminator('\0').map(String::from).collect())
+    }
+}
+
+#[async_trait]
+impl GetBranchFile for GitFilesAdapter {
+    async fn execute<'a>(&self, input: GetBranchFileInput<'a>) -> GitResult<BranchFile> {
+        let GetBranchFileInput { dir, branch, path } = input;
+        let reference = self.deps.git.branch_reference(dir, branch).await?;
+        // `./`: from `dir`, which may be a folder of the repository.
+        let content = self
+            .deps
+            .git
+            .file_at(dir, &format!("{reference}:./{path}"))
+            .await?;
+        Ok(BranchFile {
+            binary: content.as_deref().is_some_and(Self::is_binary),
+            text: Self::text(content),
         })
     }
 }

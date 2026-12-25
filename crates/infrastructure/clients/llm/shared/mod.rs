@@ -4,6 +4,7 @@ mod chat_tools;
 mod encoded_file;
 mod http_api;
 mod llm_client;
+mod provider_failure;
 #[cfg(test)]
 mod test_conversation;
 mod text_models;
@@ -15,6 +16,7 @@ pub(crate) use chat_tools::ChatTools;
 pub(crate) use encoded_file::EncodedFile;
 pub(crate) use http_api::{Auth, HttpApi};
 pub use llm_client::LlmClient;
+pub(crate) use provider_failure::ProviderFailure;
 #[cfg(test)]
 pub(crate) use test_conversation::TestConversation;
 pub(crate) use text_models::TextModels;

@@ -1,3 +1,4 @@
+use crate::entities::NewAttachment;
 use crate::value_objects::TurnEnd;
 use serde_json::Value;
 
@@ -9,6 +10,8 @@ pub struct ToolOutcome {
     pub meta: Value,
     /// Set when the turn ends after this call.
     pub ends_turn: Option<TurnEnd>,
+    /// Pictures for the model to see.
+    pub images: Vec<NewAttachment>,
 }
 
 impl ToolOutcome {
@@ -18,6 +21,7 @@ impl ToolOutcome {
             is_error: false,
             meta,
             ends_turn: None,
+            images: vec![],
         }
     }
 
@@ -35,6 +39,7 @@ impl ToolOutcome {
             is_error: true,
             meta: Value::Null,
             ends_turn: None,
+            images: vec![],
         }
     }
 }

@@ -121,6 +121,7 @@ impl SeenCalls {
             tool_use_id,
             content,
             is_error,
+            ..
         } = block
         else {
             return None;

@@ -1,4 +1,5 @@
 use cyrano_shared::errors::{DomainError, ErrorKind};
+use std::time::Duration;
 use thiserror::Error;
 
 /// Errors of model providers.
@@ -16,6 +17,16 @@ pub enum ProviderError {
     InvalidValue { field: &'static str, reason: String },
     #[error("llm failed: {0}")]
     RequestFailed(String),
+    /// The provider is busy, or the connection was lost: the same request may work later.
+    #[error("llm failed: {reason}")]
+    Temporary {
+        reason: String,
+        /// How long the provider asks to wait.
+        retry_after: Option<Duration>,
+    },
+    /// The conversation does not fit in the model's window.
+    #[error("llm failed: {0}")]
+    ContextExceeded(String),
 }
 
 pub type ProviderResult<T> = Result<T, ProviderError>;
@@ -34,7 +45,9 @@ impl From<ProviderError> for DomainError {
             ProviderError::MissingKey(_) => ErrorKind::Unavailable,
             ProviderError::NoModel(_) => ErrorKind::Unavailable,
             ProviderError::InvalidValue { .. } => ErrorKind::InvalidInput,
-            ProviderError::RequestFailed(_) => ErrorKind::Unavailable,
+            ProviderError::RequestFailed(_)
+            | ProviderError::Temporary { .. }
+            | ProviderError::ContextExceeded(_) => ErrorKind::Unavailable,
         };
         DomainError::new(kind, error.to_string())
     }

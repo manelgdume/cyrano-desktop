@@ -2,7 +2,8 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ToolCall } from "@/ipc/api";
 import { history, prompt, reply, session, toolCall, toolUse } from "@/test/fakeBackend";
-import { emit } from "@/test/render";
+import { startBackend } from "@/test/backend";
+import { emit, renderWithQuery } from "@/test/render";
 import { renderShell } from "@/test/renderShell";
 import { setLanguage } from "@/app/i18n";
 import { describe as describeCall, summarize, ToolCard, ToolGroup } from "./ToolCard";
@@ -104,6 +105,16 @@ test.each<[string, string, ToolCall["meta"], string, string | undefined, boolean
   ["write_file", "write", { path: "a.ts", created: true }, "Created a.ts", undefined, true],
   ["bash", "bash", { command: "ls", exit_code: 2 }, "Ran ls", "exit 2", true],
   ["bash", "bash", { command: "ls", exit_code: 1, timed_out: true }, "Ran ls", "timed out", true],
+  [
+    "read_command_output",
+    "command",
+    { command: "pnpm dev" },
+    "Read the output of pnpm dev",
+    undefined,
+    false,
+  ],
+  ["stop_command", "command", { command: "pnpm dev" }, "Stopped pnpm dev", undefined, false],
+  ["update_tasks", "tasks", { tasks: [{ status: "done" }, {}] }, "Updated the tasks ", "1 of 2 done", false],
   ["present_plan", "plan", { plan: "First\nSecond" }, "Planned First", undefined, false],
   ["spawn_agent", "agent", { title: "Look", tokens: 12_000 }, "Subagent Look", "12K tokens", true],
   ["mcp__github__list_issues", "mcp", {}, "Called github · list_issues", undefined, false],
@@ -125,5 +136,27 @@ test("a run of calls is counted by what they do", () => {
   setLanguage("es");
   expect(summarize([read, read, search, list, list, plugin])).toBe(
     "Leídos 2 archivos, 1 búsqueda, 2 carpetas, 1 llamada a una herramienta",
+  );
+});
+
+test("a command in the background is started, not run", () => {
+  const input = { command: "pnpm dev", background: true };
+
+  const described = describeCall(toolCall({ id: "t1", name: "bash", kind: "bash", input }));
+
+  expect(`${described.verb} ${described.target}`).toBe("Started pnpm dev");
+});
+
+test("a picture the agent looked at shows when its line unfolds", async () => {
+  const fake = startBackend({});
+  fake.files.i1 = "AQI=";
+  const image = { id: "i1", name: "login.png", kind: "image", mediaType: "image/png", size: 2 } as const;
+  renderWithQuery(<ToolGroup calls={[{ ...read, images: [image] }]} />);
+
+  await userEvent.click(screen.getByRole("button", { name: /Read/ }));
+
+  expect(await screen.findByRole("img", { name: "login.png" })).toHaveAttribute(
+    "src",
+    "data:image/png;base64,AQI=",
   );
 });

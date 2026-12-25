@@ -36,6 +36,7 @@ fn replays_its_own_items_as_they_came() {
         tool_use_id: "c1".into(),
         content: "body".into(),
         is_error: false,
+        attachments: vec![],
     };
 
     let input = input(&[

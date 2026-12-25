@@ -14,6 +14,9 @@ choose. It runs on your machine and needs no account.
   or on you.
 - **Subagents.** An agent can hand part of its work to others: several at once to investigate, and one
   at a time to edit.
+- **Long work.** Agents keep a list of tasks you can follow, leave servers and tests running in the
+  background, try again when a provider fails, and summarize the conversation when it gets too long.
+- **Your project's rules.** They follow what your `AGENTS.md` and `CLAUDE.md` say.
 - **Three modes.** *Ask* investigates and answers, *plan* proposes, and *agent* changes files.
 - **You decide what runs.** Edits, commands and plugin tools wait for your approval, unless you
   always allow them.

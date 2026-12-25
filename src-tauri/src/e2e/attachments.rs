@@ -1,6 +1,7 @@
 //! Files attached to a prompt.
 
 use super::setup::Setup;
+use base64::prelude::{Engine, BASE64_STANDARD};
 use serde_json::{json, Value};
 
 const RED_SQUARE: &str = "iVBORw0KGgoAAAANSUhEUgAAAQAAAAEAAQMAAABmvDolAAAAA1BMVEXmFBQ+YZLgAAAAH0lEQVR42u3BAQ0AAADCoPdPbQ43oAAAAAAAAAAAvg0hAAABYOSdlwAAAABJRU5ErkJggg==";
@@ -45,6 +46,25 @@ fn an_attached_picture_reaches_the_model() {
     let reply = setup.last_reply(&session_id).to_lowercase();
     let mut words = reply.split(|character: char| !character.is_alphabetic());
     assert!(words.any(|word| word == "red"), "{reply}");
+}
+
+#[test]
+#[ignore = "needs a local model that sees pictures (Ollama)"]
+fn the_agent_sees_a_picture_of_the_project() {
+    let setup = Setup::new();
+    let picture = BASE64_STANDARD.decode(RED_SQUARE).unwrap();
+    std::fs::write(setup.root.join("square.png"), picture).unwrap();
+    setup.git(&["add", "."]);
+    setup.git(&["commit", "-q", "-m", "Add a picture"]);
+    setup.update_settings(json!({ "defaultModel": { "type": "set", "value": Setup::picture_model() } }));
+    let session_id = setup.start_agent();
+
+    let question = "Open square.png with read_file and answer in one word: which colour fills it?";
+    setup.send(&session_id, question);
+    setup.wait_until_idle(&session_id);
+
+    let reply = setup.last_reply(&session_id).to_lowercase();
+    assert!(reply.contains("red"), "{}", setup.transcript(&session_id));
 }
 
 #[test]

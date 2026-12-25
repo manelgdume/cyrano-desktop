@@ -1,7 +1,7 @@
 use super::*;
 use cyrano_domain::entities::{ProjectId, Session, SessionId, ToolCallId};
 use cyrano_domain::exceptions::WorkspaceError;
-use cyrano_domain::ports::MockReadFile;
+use cyrano_domain::ports::{MockReadBinaryFile, MockReadFile};
 use serde_json::Value;
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -27,8 +27,17 @@ fn file(text: &str) -> MockReadFile {
 }
 
 async fn run(read_file: MockReadFile, input: &Value) -> Result<ToolOutcome, String> {
+    call(read_file, MockReadBinaryFile::default(), input).await
+}
+
+async fn call(
+    read_file: MockReadFile,
+    read_binary_file: MockReadBinaryFile,
+    input: &Value,
+) -> Result<ToolOutcome, String> {
     let service = ReadFileToolService::new(ReadFileToolServiceDeps {
         read_file: Arc::new(read_file),
+        read_binary_file: Arc::new(read_binary_file),
     });
     let call = ToolInvocation {
         id: ToolCallId(Uuid::nil()),
@@ -121,4 +130,31 @@ async fn a_file_that_can_not_be_read_says_why() {
     let result = run(read_file, &json!({"path": "gone.rs"})).await;
 
     assert_eq!(result, Err("gone.rs: not found".into()));
+}
+
+#[tokio::test]
+async fn a_picture_is_shown_instead_of_its_text() {
+    let mut read_binary_file = MockReadBinaryFile::default();
+    read_binary_file
+        .expect_execute()
+        .withf(|file| file.root == "/code" && file.path == "/code/shots/Login.PNG")
+        .times(1)
+        .returning(|_| Ok(vec![1, 2]));
+
+    let outcome = call(
+        MockReadFile::default(),
+        read_binary_file,
+        &json!({"path": "shots/Login.PNG"}),
+    )
+    .await;
+
+    let name = "shots/Login.PNG".to_string();
+    let expected = ToolOutcome {
+        images: vec![NewAttachment {
+            name,
+            data: vec![1, 2],
+        }],
+        ..ToolOutcome::ok("[Image shots/Login.PNG]", json!({"path": "shots/Login.PNG"}))
+    };
+    assert_eq!(outcome, Ok(expected));
 }

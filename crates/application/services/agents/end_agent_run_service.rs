@@ -7,6 +7,7 @@ use cyrano_domain::entities::{AgentRun, AgentRunId};
 use cyrano_domain::exceptions::AgentError;
 use cyrano_domain::ports::{
     CurrentTime, DropSessionPermissions, EmitEvent, ReleaseAgentSlot, SaveCheckpoint, SaveCheckpointInput,
+    StopSessionCommands,
 };
 use cyrano_domain::repositories::{AgentRunRepository, ToolCallRepository};
 use cyrano_domain::value_objects::{AgentRole, AgentRunEnd, CheckpointName, DomainEvent};
@@ -23,6 +24,8 @@ pub struct EndAgentRunServiceDeps {
     /// Saves the files when the agent is done, so a rewind can tell its changes from others.
     pub checkpoints: Arc<dyn SaveCheckpoint>,
     pub drop_permissions: Arc<dyn DropSessionPermissions>,
+    /// Those that go on in the background.
+    pub stop_commands: Arc<dyn StopSessionCommands>,
     pub release_slot: Arc<dyn ReleaseAgentSlot>,
     pub events: Arc<dyn EmitEvent>,
     pub clock: Arc<dyn CurrentTime>,
@@ -58,6 +61,7 @@ impl EndAgentRunService {
             .await?
             .ok_or_else(|| AgentError::RunNotFound(run_id.to_string()))?;
         self.deps.drop_permissions.execute(run.session_id);
+        self.deps.stop_commands.execute(run.session_id).await;
         // What changes from now on is not the agent's. Without a checkpoint (it is not a git
         // repository, or git failed) the run ends all the same.
         self.save_files(&run)

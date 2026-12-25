@@ -25,6 +25,13 @@ pub enum Block {
         content: String,
         #[serde(default)]
         is_error: bool,
+        /// Pictures the tool gave.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        attachments: Vec<Attachment>,
+    },
+    /// The conversation up to here got too long: this takes its place for the model.
+    Compaction {
+        summary: String,
     },
     /// A file the user added to the prompt.
     Attachment {

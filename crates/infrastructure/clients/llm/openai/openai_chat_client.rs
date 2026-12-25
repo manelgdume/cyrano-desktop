@@ -12,7 +12,7 @@ use super::openai_model::OpenAiModel;
 use crate::clients::llm::shared::{Auth, ChatTools, HttpApi, LlmClient, TextModels};
 use async_trait::async_trait;
 use cyrano_domain::entities::{LlmRequest, LlmTurn, ModelInfo};
-use cyrano_domain::exceptions::{ProviderError, ProviderResult};
+use cyrano_domain::exceptions::ProviderResult;
 use cyrano_domain::ports::LlmEventFn;
 use cyrano_domain::request::GetModelOptionsServiceRequest;
 use cyrano_domain::services::GetModelOptionsService;
@@ -140,8 +140,7 @@ impl LlmClient for OpenAiChatClient {
         let response = self
             .api
             .post_stream("/chat/completions", &self.body(&request))
-            .await
-            .map_err(ProviderError::request_failed)?;
+            .await?;
         let mut reply = OpenAiChatReply::new(on_event);
         self.api
             .for_each_event(response, |event| {

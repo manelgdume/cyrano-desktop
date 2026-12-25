@@ -1,7 +1,10 @@
+pub mod ask_agent_model_service;
 pub mod authorize_tool_call_service;
 pub mod build_agent_request_service;
+pub mod compact_conversation_service;
 pub mod end_agent_run_service;
 pub mod load_prompt_attachments_service;
+pub mod read_project_instructions_service;
 pub mod run_agent_service;
 pub mod run_subagent_service;
 pub mod run_tool_calls_service;
@@ -10,10 +13,13 @@ pub mod start_agent_service;
 pub mod stop_agents_service;
 pub mod stream_agent_turn_service;
 
+pub use ask_agent_model_service::*;
 pub use authorize_tool_call_service::*;
 pub use build_agent_request_service::*;
+pub use compact_conversation_service::*;
 pub use end_agent_run_service::*;
 pub use load_prompt_attachments_service::*;
+pub use read_project_instructions_service::*;
 pub use run_agent_service::*;
 pub use run_subagent_service::*;
 pub use run_tool_calls_service::*;

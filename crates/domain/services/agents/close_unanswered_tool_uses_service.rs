@@ -53,6 +53,7 @@ impl CloseUnansweredToolUsesService {
                 tool_use_id: id.to_string(),
                 content: Self::INTERRUPTED.into(),
                 is_error: true,
+                attachments: vec![],
             })
             .collect();
         (!blocks.is_empty()).then(|| Message {

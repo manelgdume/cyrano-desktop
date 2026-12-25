@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use cyrano_domain::entities::{ToolInvocation, ToolOutcome};
+use cyrano_domain::entities::{NewAttachment, ToolInvocation, ToolOutcome};
 use cyrano_domain::ports::{CallExternalTool, CallMcpTool, CallMcpToolInput};
 use cyrano_domain::repositories::McpToolRouteRepository;
 use std::sync::Arc;
@@ -51,6 +51,14 @@ impl CallExternalTool for CallPluginToolService {
                 is_error: output.is_error,
                 meta: serde_json::json!({ "mcp_tool": route.tool }),
                 ends_turn: None,
+                images: output
+                    .images
+                    .into_iter()
+                    .map(|data| NewAttachment {
+                        name: route.tool.clone(),
+                        data,
+                    })
+                    .collect(),
             },
             Err(error) => ToolOutcome::error(format!("MCP call failed: {error}")),
         })

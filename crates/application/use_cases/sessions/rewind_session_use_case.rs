@@ -139,7 +139,7 @@ impl RewindSessionUseCase {
         dropped: &[Message],
     ) -> Result<(), DomainError> {
         self.deps.messages.delete_from(session.id, prompt.id).await?;
-        for attachment in dropped.iter().flat_map(Message::attachments) {
+        for attachment in dropped.iter().flat_map(Message::files) {
             self.deps
                 .attachments
                 .delete(session.id, attachment.id)

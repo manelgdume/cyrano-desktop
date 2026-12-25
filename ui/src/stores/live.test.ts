@@ -29,6 +29,17 @@ test("a stream is cleared without touching the others", () => {
   expect(Object.keys(live().streams)).toEqual(["s2"]);
 });
 
+test("what an agent does takes the place of the reply it lost, until it writes again", () => {
+  live().appendDelta("s1", "text", "Half a rep");
+  live().setActivity("s1", { type: "compacting" });
+  expect(live().streams).toEqual({});
+  expect(live().activities).toEqual({ s1: { type: "compacting" } });
+
+  live().appendDelta("s1", "text", "Hello");
+
+  expect(live().activities).toEqual({});
+});
+
 test("a draft is there until it is taken", () => {
   live().putDraft("s1", "Fix it", []);
   expect(live().drafts).toEqual({ s1: { text: "Fix it", files: [] } });

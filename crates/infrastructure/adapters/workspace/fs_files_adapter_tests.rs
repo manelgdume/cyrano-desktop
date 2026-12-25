@@ -177,3 +177,16 @@ async fn going_up_without_leaving_the_workspace_is_fine() {
 
     assert!(folder.path().join("inside.txt").exists());
 }
+
+#[tokio::test]
+async fn a_binary_file_is_read_as_it_is_but_not_outside_the_workspace() {
+    let (folder, root) = workspace();
+    std::fs::write(folder.path().join("a.png"), b"\x89PNG\0").unwrap();
+    let files = FsFilesAdapter::new();
+
+    let inside = ReadBinaryFile::execute(&files, at(&root, &format!("{root}/a.png"))).await;
+    let outside = ReadBinaryFile::execute(&files, at(&root, &format!("{root}/../a.png"))).await;
+
+    assert_eq!(inside, Ok(b"\x89PNG\0".to_vec()));
+    assert!(outside.is_err(), "{outside:?}");
+}

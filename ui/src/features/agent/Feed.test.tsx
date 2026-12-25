@@ -1,4 +1,5 @@
 import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { AgentRunEnd, SessionStatus } from "@/ipc/api";
 import { history, lastRun, opus, prompt, reply, session, toolCall, toolUse } from "@/test/fakeBackend";
 import { emit } from "@/test/render";
@@ -84,4 +85,34 @@ test("a session waiting for its turn says so", async () => {
   await openFeed("queued");
 
   expect(await screen.findByText("Queued until an agent slot is free…")).toBeInTheDocument();
+});
+
+test("a provider that fails says why while it is tried again, and the half reply goes", async () => {
+  await openFeed();
+  write("Looking at `utils.ts`");
+  await screen.findByText("utils.ts");
+
+  emit("agentActivityChangedEventResponse", {
+    sessionId: "s1",
+    activity: { type: "retrying", retry: 2, retries: 5, waitMs: 4000, reason: "Overloaded" },
+  });
+
+  expect(await screen.findByText("The provider failed. Trying again (2 of 5)…")).toBeInTheDocument();
+  expect(screen.getByText("Overloaded")).toBeInTheDocument();
+  expect(screen.queryByText("utils.ts")).not.toBeInTheDocument();
+});
+
+test("a conversation that is summarized says so, and then unfolds to the summary", async () => {
+  await openFeed();
+  emit("agentActivityChangedEventResponse", { sessionId: "s1", activity: { type: "compacting" } });
+  expect(await screen.findByText("Summarizing the conversation…")).toBeInTheDocument();
+
+  emit("messageAddedEventResponse", {
+    message: reply("a1", { type: "compaction", summary: "The helper is renamed." }),
+  });
+  const note = await screen.findByRole("button", { name: "Earlier conversation summarized" });
+  await userEvent.click(note);
+
+  expect(await screen.findByText("The helper is renamed.")).toBeInTheDocument();
+  expect(screen.queryByText("Summarizing the conversation…")).not.toBeInTheDocument();
 });

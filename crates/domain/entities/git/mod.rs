@@ -1,4 +1,5 @@
 pub mod branch;
+pub mod branch_file;
 pub mod commit;
 pub mod diff_line;
 pub mod file_change;
@@ -16,6 +17,7 @@ pub mod tag;
 pub mod worktree;
 
 pub use branch::*;
+pub use branch_file::*;
 pub use commit::*;
 pub use diff_line::*;
 pub use file_change::*;

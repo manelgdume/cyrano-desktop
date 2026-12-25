@@ -9,7 +9,7 @@ use super::ollama_wire::{ChatLine, ListedModel, Tags};
 use crate::clients::llm::shared::{Auth, ChatTools, HttpApi, LlmClient, TextModels};
 use async_trait::async_trait;
 use cyrano_domain::entities::{LlmRequest, LlmTurn, ModelInfo};
-use cyrano_domain::exceptions::{ProviderError, ProviderResult};
+use cyrano_domain::exceptions::ProviderResult;
 use cyrano_domain::ports::LlmEventFn;
 use cyrano_domain::value_objects::{ModelInputs, ModelRef};
 use cyrano_shared::json::Lenient;
@@ -104,14 +104,13 @@ impl LlmClient for OllamaClient {
         let response = self
             .api
             .post_stream("/api/chat", &Self::body(&request, &shape))
-            .await
-            .map_err(ProviderError::request_failed)?;
+            .await?;
         let mut reply = OllamaReply::new(on_event);
         self.api
             .for_each_line(response, |line| {
                 let line: ChatLine = Lenient::read(&line);
                 if let Some(error) = &*line.error {
-                    return Err(self.api.failure(error));
+                    return Err(self.api.broken_reply(error));
                 }
                 reply.read(line);
                 Ok(())

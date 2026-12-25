@@ -81,6 +81,16 @@ impl WorkspaceWiring {
             dir: git.dir.clone(),
             glob: core.files.clone(),
         }));
+        app.manage(git::ListBranchFilesUseCase::new(
+            git::ListBranchFilesUseCaseDeps {
+                dir: git.repo_dir.clone(),
+                list_branch_files: core.git.files.clone(),
+            },
+        ));
+        app.manage(git::GetBranchFileUseCase::new(git::GetBranchFileUseCaseDeps {
+            dir: git.repo_dir.clone(),
+            get_branch_file: core.git.files.clone(),
+        }));
         app.manage(git::ChangeFilesUseCase::new(git::ChangeFilesUseCaseDeps {
             dir: git.repo_dir.clone(),
             announce: git.announce.clone(),

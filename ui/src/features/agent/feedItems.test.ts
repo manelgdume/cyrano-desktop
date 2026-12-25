@@ -2,7 +2,13 @@ import type { Block, Message } from "@/ipc/api";
 import { prompt, reply, toolUse } from "@/test/fakeBackend";
 import { feedItems } from "./feedItems";
 
-const results: Block = { type: "tool_result", toolUseId: "a", content: "ok", isError: false };
+const results: Extract<Block, { type: "tool_result" }> = {
+  type: "tool_result",
+  toolUseId: "a",
+  content: "ok",
+  isError: false,
+  attachments: [],
+};
 
 test("small calls in a row share a line, across messages with nothing but their results", () => {
   const messages = [
@@ -37,4 +43,16 @@ test("blank text shows nothing", () => {
   const messages = [reply("m1", " ", "Done")];
 
   expect(feedItems("s1", messages, [])).toEqual([{ type: "text", key: "m1-1", text: "Done" }]);
+});
+
+test("a call has the pictures that came with its result", () => {
+  const image = { id: "i1", name: "login.png", kind: "image", mediaType: "image/png", size: 3 } as const;
+  const messages = [
+    reply("m1", toolUse("a", "read_file"), toolUse("b", "read_file")),
+    prompt("m2", { ...results, attachments: [image] }),
+  ];
+
+  const [item] = feedItems("s1", messages, []);
+
+  expect(item?.type === "tools" && item.calls.map((call) => call.images)).toEqual([[image], undefined]);
 });

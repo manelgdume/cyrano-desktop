@@ -1,5 +1,6 @@
 //! The JSON-RPC messages of the protocol.
 
+use base64::prelude::{Engine, BASE64_STANDARD};
 use cyrano_domain::entities::{McpCallResult, ToolSpec};
 use cyrano_shared::json::{Lenient, LenientList};
 use serde::Deserialize;
@@ -80,6 +81,7 @@ impl ToolResult {
         McpCallResult {
             content: structured.map_or_else(|| blocks.join("\n"), Value::to_string),
             is_error: *is_error,
+            images: content.iter().filter_map(ContentBlock::image).collect(),
         }
     }
 }
@@ -90,11 +92,18 @@ pub(super) struct ContentBlock {
     #[serde(rename = "type")]
     pub(super) kind: Lenient<Option<String>>,
     pub(super) text: Lenient<String>,
+    /// Of an image, in base64.
+    pub(super) data: Lenient<String>,
     pub(super) uri: Lenient<Option<String>>,
     pub(super) resource: Lenient<EmbeddedResource>,
 }
 
 impl ContentBlock {
+    fn image(&self) -> Option<Vec<u8>> {
+        let is_image = self.kind.as_deref() == Some("image");
+        is_image.then(|| BASE64_STANDARD.decode(self.data.as_str()).ok())?
+    }
+
     /// As text for the model; `None` without a type.
     fn as_text(&self) -> Option<String> {
         Some(match self.kind.as_deref()? {

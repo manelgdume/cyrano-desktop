@@ -14,6 +14,17 @@ fn renders_content_blocks() {
 }
 
 #[test]
+fn the_pictures_of_a_result_are_read_and_the_broken_ones_left_out() {
+    let result = json!({"content": [
+        {"type": "image", "data": "AQI=", "mimeType": "image/png"},
+        {"type": "image", "data": "…"},
+        {"type": "audio", "data": "AQI="},
+    ]});
+
+    assert_eq!(ToolResult::read(&result).images, [vec![1, 2]]);
+}
+
+#[test]
 fn answers_what_the_server_asks_and_turns_the_rest_down() {
     for (method, expected) in [
         ("ping", json!({"jsonrpc": "2.0", "id": 7, "result": {}})),

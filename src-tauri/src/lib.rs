@@ -4,8 +4,10 @@ mod wiring;
 #[cfg(test)]
 mod e2e;
 
+use cyrano_domain::ports::StopAllCommands;
 use log_files::LogFiles;
-use tauri::Manager;
+use std::sync::Arc;
+use tauri::{Manager, RunEvent};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -24,6 +26,11 @@ pub fn run() {
             tauri::async_runtime::block_on(wiring::register_use_cases(app.handle(), &data_dir))?;
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running Cyrano");
+        .build(tauri::generate_context!())
+        .expect("error while running Cyrano")
+        .run(|app, event| {
+            if let (RunEvent::Exit, Some(commands)) = (event, app.try_state::<Arc<dyn StopAllCommands>>()) {
+                commands.execute();
+            }
+        });
 }

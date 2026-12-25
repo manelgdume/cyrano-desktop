@@ -5,8 +5,7 @@ use super::base::Core;
 use cyrano_application::services::{
     ListRewindFilesService, ListRewindFilesServiceDeps, ListSessionOverviewsService,
     ListSessionOverviewsServiceDeps, PurgeSessionService, PurgeSessionServiceDeps, RemoveWorktreeService,
-    RemoveWorktreeServiceDeps, StopAgentsService, StopAgentsServiceDeps, StoreAttachmentsService,
-    StoreAttachmentsServiceDeps,
+    RemoveWorktreeServiceDeps, StopAgentsService, StopAgentsServiceDeps,
 };
 use cyrano_application::use_cases::{projects, sessions};
 use std::sync::Arc;
@@ -125,11 +124,7 @@ impl SessionsWiring {
             sessions::SendMessageUseCaseDeps {
                 get_session: core.get_session.clone(),
                 runs: core.repositories.runs.clone(),
-                store_attachments: Arc::new(StoreAttachmentsService::new(StoreAttachmentsServiceDeps {
-                    attachments: core.repositories.attachments.clone(),
-                    extract_text: core.office_text.clone(),
-                    ids: core.ids.clone(),
-                })),
+                store_attachments: core.store_attachments.clone(),
                 start_agent: agent.start_agent.clone(),
                 update_session: core.update_session.clone(),
                 ids: core.ids.clone(),

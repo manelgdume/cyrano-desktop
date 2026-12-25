@@ -1,6 +1,7 @@
 //! The HTTP side every REST provider client shares: base URL, authentication, timeouts,
 //! readable errors and the server-sent-events stream. Clients only translate their format.
 
+use super::provider_failure::ProviderFailure;
 use cyrano_domain::exceptions::{ProviderError, ProviderResult};
 use cyrano_shared::sse;
 use serde_json::Value;
@@ -48,13 +49,18 @@ impl HttpApi {
         ProviderError::request_failed(format!("{}: {reason}", self.label))
     }
 
+    /// A request that did not arrive, or a reply that broke off: asking again may work.
+    pub(crate) fn broken_reply(&self, reason: impl std::fmt::Display) -> ProviderError {
+        ProviderFailure::of_broken_reply(format!("{}: {reason}", self.label))
+    }
+
     /// Fails when a streamed event reports an `error`.
     pub(crate) fn check_event(&self, event: &Value) -> ProviderResult<()> {
         // Some servers send the field on every event, null when all is well.
         match event.get("error").filter(|error| !error.is_null()) {
             Some(error) => {
                 let reason = error["message"].as_str().or_else(|| error.as_str());
-                Err(self.failure(reason.unwrap_or("stream error")))
+                Err(self.broken_reply(reason.unwrap_or("stream error")))
             }
             None => Ok(()),
         }
@@ -116,16 +122,19 @@ impl HttpApi {
             .map_err(|e| self.failure(e))
     }
 
-    /// `POST path` with a JSON body, for a streamed reply. The error is the readable message,
-    /// so callers can retry a smaller request after a 400.
-    pub(crate) async fn post_stream(&self, path: &str, body: &Value) -> Result<reqwest::Response, String> {
+    /// `POST path` with a JSON body, for a streamed reply. The error has the readable
+    /// message, so callers can retry a smaller request after a 400.
+    pub(crate) async fn post_stream(&self, path: &str, body: &Value) -> ProviderResult<reqwest::Response> {
         let response = self
             .request(reqwest::Method::POST, format!("{}{path}", self.base_url))
             .json(body)
             .send()
             .await
-            .map_err(|e| format!("{}: {e}", self.label))?;
-        sse::check(response, &self.label).await
+            .map_err(|e| self.broken_reply(e))?;
+        let (status, headers) = (response.status(), response.headers().clone());
+        sse::check(response, &self.label)
+            .await
+            .map_err(|reason| ProviderFailure::of_status(status, &headers, reason))
     }
 
     /// Calls `on_event` with each streamed JSON event.
@@ -134,7 +143,7 @@ impl HttpApi {
         response: reqwest::Response,
         mut on_event: impl FnMut(Value) -> ProviderResult<()>,
     ) -> ProviderResult<()> {
-        sse::for_each_data(response, &self.label, ProviderError::request_failed, |data| {
+        sse::for_each_data(response, &self.label, ProviderFailure::of_broken_reply, |data| {
             on_event(serde_json::from_str(data).map_err(|e| self.failure(e))?)
         })
         .await
@@ -158,7 +167,7 @@ impl HttpApi {
             on_line(serde_json::from_str(line).map_err(|e| self.failure(e))?)
         };
         while let Some(chunk) = stream.next().await {
-            buffer.extend_from_slice(&chunk.map_err(|e| self.failure(e))?);
+            buffer.extend_from_slice(&chunk.map_err(|e| self.broken_reply(e))?);
             while let Some(line_end) = buffer.iter().position(|b| *b == b'\n') {
                 let line: Vec<u8> = buffer.drain(..=line_end).collect();
                 handle(&line)?;

@@ -40,6 +40,12 @@ impl<'a> ToolArguments<'a> {
         self.0.get(key).and_then(Value::as_u64)
     }
 
+    pub fn required_u32(self, key: &str) -> Result<u32, String> {
+        self.optional_u64(key)
+            .and_then(|number| u32::try_from(number).ok())
+            .ok_or_else(|| format!("Missing or invalid `{key}` (integer expected)."))
+    }
+
     pub fn optional_bool(self, key: &str) -> Option<bool> {
         self.0.get(key).and_then(Value::as_bool)
     }
@@ -58,6 +64,8 @@ mod tests {
         assert!(arguments.required_str("nope").unwrap_err().contains("`nope`"));
         assert_eq!(arguments.optional_str("empty"), None);
         assert_eq!(arguments.optional_u64("limit"), Some(5));
+        assert_eq!(arguments.required_u32("limit"), Ok(5));
+        assert!(arguments.required_u32("path").unwrap_err().contains("`path`"));
         assert_eq!(arguments.optional_bool("all"), Some(true));
         assert_eq!(arguments.invalid_json(), None);
     }

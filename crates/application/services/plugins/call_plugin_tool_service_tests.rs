@@ -71,11 +71,19 @@ async fn the_plugins_server_gets_the_call_under_its_own_name() {
     let call_mcp = server(Ok(McpCallResult {
         content: "3 issues".into(),
         is_error: false,
+        images: vec![vec![1]],
     }));
 
     let outcome = call(call_mcp, routes(), SEARCH).await;
 
-    let expected = ToolOutcome::ok("3 issues", json!({"mcp_tool": "search"}));
+    let image = NewAttachment {
+        name: "search".into(),
+        data: vec![1],
+    };
+    let expected = ToolOutcome {
+        images: vec![image],
+        ..ToolOutcome::ok("3 issues", json!({"mcp_tool": "search"}))
+    };
     assert_eq!(outcome, Some(expected));
 }
 
@@ -84,6 +92,7 @@ async fn an_error_of_the_tool_or_of_its_server_reaches_the_model() {
     let refused = McpCallResult {
         content: "no such repo".into(),
         is_error: true,
+        images: vec![],
     };
     for (answer, content) in [
         (Ok(refused), "no such repo"),

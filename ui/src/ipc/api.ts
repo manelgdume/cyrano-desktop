@@ -2,6 +2,7 @@
 // crates/infrastructure/ipc/specta_builder.rs); this module only re-exports friendlier names.
 import { commands, events } from "./bindings";
 import type {
+  AgentActivityResponse,
   AgentRunEndResponse_Serialize,
   AgentRunResponse_Serialize,
   AttachmentResponse,
@@ -83,6 +84,8 @@ export type StoredSession = SessionResponse_Serialize;
 export type SessionOverview = SessionOverviewResponse_Serialize;
 /** What an agent did, or is doing, with one prompt. */
 export type AgentRun = AgentRunResponse_Serialize;
+/** What an agent does while it writes nothing. */
+export type AgentActivity = AgentActivityResponse;
 export type AgentRunEnd = AgentRunEndResponse_Serialize;
 /** A session and how its last run is: `new` when it has none, and no `end` while it works. */
 export type Session = StoredSession & Pick<AgentRun, "status" | "end" | "contextTokens">;
