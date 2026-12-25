@@ -844,7 +844,7 @@ dependencies = [
 
 [[package]]
 name = "cyrano"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -866,7 +866,7 @@ dependencies = [
 
 [[package]]
 name = "cyrano-application"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "cyrano-domain",
@@ -885,7 +885,7 @@ dependencies = [
 
 [[package]]
 name = "cyrano-domain"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "cyrano-shared",
@@ -900,7 +900,7 @@ dependencies = [
 
 [[package]]
 name = "cyrano-infrastructure"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "anthropic",
  "async-trait",
@@ -934,14 +934,14 @@ dependencies = [
 
 [[package]]
 name = "cyrano-installer"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "windows-sys 0.61.2",
 ]
 
 [[package]]
 name = "cyrano-shared"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "futures",
  "reqwest",
